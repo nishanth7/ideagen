@@ -1,0 +1,73 @@
+<article class="tavily-card" [class.is-busy]="isBusy">
+  <header class="card-top">
+    <div class="card-badges">
+      <span class="niche-badge">{{ result.niche }}</span>
+      <span class="engine-badge">
+        {{ result.sourceEngine === 'free' ? 'Free Web (0 cr)' : 'Tavily' }}
+      </span>
+    </div>
+    <a
+      class="source-pill"
+      [href]="result.url"
+      target="_blank"
+      rel="noopener noreferrer"
+      [title]="result.url"
+    >
+      <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+        <path
+          d="M11 3h6v6M17 3l-8 8M8 5H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-3"
+          stroke="currentColor"
+          stroke-width="1.75"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+      <span>{{ formatSourceLabel(result.url) }}</span>
+    </a>
+  </header>
+
+  <div class="card-body">
+    <h3 class="result-title">
+      <a
+        [href]="result.url"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {{ result.title }}
+      </a>
+    </h3>
+    <p class="result-snippet">{{ result.content }}</p>
+  </div>
+
+  @if (result.query) {
+    <div class="query-box">
+      <span class="query-label">Search Query</span>
+      <code class="query-text">{{ result.query }}</code>
+    </div>
+  }
+
+  <footer class="card-footer">
+    <time [attr.datetime]="result.createdAt">
+      {{ result.createdAt | date: 'MMM d, y · h:mm a' }}
+    </time>
+
+    <button
+      type="button"
+      class="delete-btn"
+      [disabled]="isBusy"
+      (click)="onDelete()"
+      aria-label="Delete Tavily result"
+      title="Delete Tavily result"
+    >
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path
+          d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+    </button>
+  </footer>
+</article>

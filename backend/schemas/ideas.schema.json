@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "ideas": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "properties": {
+          "problemSummary": {
+            "type": "string",
+            "description": "Concise, specific headline and summary of the real user pain point discovered in the snippets."
+          },
+          "targetCustomer": {
+            "type": "string",
+            "description": "Specific niche persona or buyer role experiencing this frustration."
+          },
+          "proposedMicroSaaS": {
+            "type": "string",
+            "description": "Actionable, focused Micro-SaaS product pitch that directly solves this pain point."
+          },
+          "monetizationModel": {
+            "type": "string",
+            "description": "Concrete pricing and revenue model (e.g., \"$29/mo per seat\")."
+          },
+          "willingnessToPayScore": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "description": "Estimated willingness-to-pay score from 1 to 10."
+          },
+          "sourceUrls": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "1 to 3 exact URLs from the provided search snippets."
+          }
+        },
+        "required": [
+          "problemSummary",
+          "targetCustomer",
+          "proposedMicroSaaS",
+          "monetizationModel",
+          "willingnessToPayScore",
+          "sourceUrls"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["ideas"],
+  "additionalProperties": false
+}

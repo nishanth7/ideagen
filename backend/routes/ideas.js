@@ -1,0 +1,511 @@
+import { Router } from 'express';
+import mongoose from 'mongoose';
+import { Idea } from '../models/Idea.js';
+import { TavilyResult } from '../models/TavilyResult.js';
+import { UsageStat } from '../models/UsageStat.js';
+import { getTavilyAccountUsage } from '../services/tavilyService.js';
+import {
+  getSearchEngineCapabilities,
+  saveSearchResults,
+  searchPainPointsWithEngine,
+} from '../services/searchProviderService.js';
+import {
+  extractIdeasWithProvider,
+  getProviderCapabilities,
+} from '../services/aiProviderService.js';
+import {
+  getAutoRadarStatus,
+  runAutoRadarCycle,
+  updateAutoRadarConfig,
+} from '../services/autoRadarService.js';
+
+const router = Router();
+
+async function recordUsage({ tavilyCredits = 0, geminiUsage = null, completedScan = false }) {
+  const inc = {};
+  if (tavilyCredits > 0) {
+    inc.tavilyCreditsTotal = tavilyCredits;
+  }
+  if (geminiUsage) {
+    inc.geminiPromptTokensTotal = geminiUsage.promptTokens || 0;
+    inc.geminiOutputTokensTotal = geminiUsage.outputTokens || 0;
+    inc.geminiTotalTokensTotal = geminiUsage.totalTokens || 0;
+  }
+  if (completedScan) {
+    inc.totalScans = 1;
+  }
+
+  if (Object.keys(inc).length === 0) {
+    return getOrCreateUsageStat();
+  }
+
+  return UsageStat.findOneAndUpdate(
+    { key: 'global' },
+    {
+      $inc: inc,
+      $set: { updatedAt: new Date() },
+      $setOnInsert: { key: 'global' },
+    },
+    { new: true, upsert: true }
+  ).lean();
+}
+
+async function getOrCreateUsageStat() {
+  return UsageStat.findOneAndUpdate(
+    { key: 'global' },
+    { $setOnInsert: { key: 'global' } },
+    { new: true, upsert: true }
+  ).lean();
+}
+
+async function buildUsageSummary() {
+  const [tracked, tavilyAccount] = await Promise.all([
+    getOrCreateUsageStat(),
+    getTavilyAccountUsage(),
+  ]);
+
+  return {
+    tracked: {
+      tavilyCreditsTotal: tracked?.tavilyCreditsTotal ?? 0,
+      geminiPromptTokensTotal: tracked?.geminiPromptTokensTotal ?? 0,
+      geminiOutputTokensTotal: tracked?.geminiOutputTokensTotal ?? 0,
+      geminiTotalTokensTotal: tracked?.geminiTotalTokensTotal ?? 0,
+      totalScans: tracked?.totalScans ?? 0,
+    },
+    tavilyAccount,
+    providers: getProviderCapabilities(),
+    searchEngines: getSearchEngineCapabilities(),
+  };
+}
+
+function sendSse(res, event, data) {
+  if (res.writableEnded || res.destroyed) return;
+  res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+}
+
+/**
+ * GET /api/usage
+ * Returns tracked Tavily credits, AI token usage, live Tavily account balance, and provider capabilities.
+ */
+router.get('/usage', async (_req, res, next) => {
+  try {
+    const usage = await buildUsageSummary();
+    return res.json(usage);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * GET /api/providers
+ * Returns availability of Gemini API and Antigravity CLI (`agy`) providers.
+ */
+router.get('/providers', (_req, res) => {
+  return res.json(getProviderCapabilities());
+});
+
+/**
+ * POST /api/research/stream
+ * Streams real-time scan progress via SSE and supports client-side abort/stop.
+ */
+router.post('/research/stream', async (req, res) => {
+  const niche = typeof req.body?.niche === 'string' ? req.body.niche.trim() : '';
+  const requestedProvider =
+    typeof req.body?.provider === 'string' ? req.body.provider.trim() : 'auto';
+  const requestedSearchEngine =
+    typeof req.body?.searchEngine === 'string'
+      ? req.body.searchEngine.trim()
+      : process.env.SEARCH_ENGINE || 'free';
+
+  if (!niche || niche.length < 2) {
+    return res.status(400).json({
+      error: 'Please provide a valid niche (at least 2 characters).',
+    });
+  }
+
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders?.();
+
+  const controller = new AbortController();
+  let streamClosed = false;
+
+  res.on('close', () => {
+    if (!res.writableEnded) {
+      streamClosed = true;
+      controller.abort();
+    }
+  });
+
+  let tavilyCreditsSpent = 0;
+  const searchEngineLabel =
+    requestedSearchEngine === 'tavily' ? 'Tavily' : 'Free Web Radar (0 credits)';
+
+  try {
+    sendSse(res, 'progress', {
+      stage: 'preparing',
+      percent: 10,
+      message: `Preparing ${searchEngineLabel} queries for "${niche}"...`,
+      tavilyCreditsUsed: 0,
+      snippetsFound: 0,
+    });
+
+    const tavilyResult = await searchPainPointsWithEngine(niche, {
+      searchEngine: requestedSearchEngine,
+      signal: controller.signal,
+      onQueryComplete: ({ completed, total, creditsUsed, snippetsFound }) => {
+        tavilyCreditsSpent = creditsUsed;
+        const percent = 15 + Math.round((completed / total) * 40);
+        sendSse(res, 'progress', {
+          stage: 'searching',
+          percent,
+          message: `Searching ${searchEngineLabel} (${completed}/${total} sources complete · ${snippetsFound} discussions found)...`,
+          tavilyCreditsUsed: creditsUsed,
+          snippetsFound,
+          queriesCompleted: completed,
+          totalQueries: total,
+        });
+      },
+    });
+
+    tavilyCreditsSpent = tavilyResult.creditsUsed;
+
+    if (controller.signal.aborted || streamClosed) {
+      await recordUsage({ tavilyCredits: tavilyCreditsSpent });
+      return;
+    }
+
+    if (tavilyResult.snippets.length === 0) {
+      await recordUsage({ tavilyCredits: tavilyCreditsSpent });
+      sendSse(res, 'error', {
+        error: `No relevant pain-point discussions were found for "${niche}". Try broadening the niche term.`,
+      });
+      return res.end();
+    }
+
+    const savedTavilyResults = await saveSearchResults(
+      niche,
+      tavilyResult.snippets,
+      tavilyResult.sourceEngine || requestedSearchEngine
+    );
+    sendSse(res, 'tavily_results', {
+      niche,
+      results: savedTavilyResults,
+    });
+
+    const caps = getProviderCapabilities();
+    const initialProviderLabel =
+      requestedProvider === 'antigravity-cli' ||
+      (requestedProvider === 'auto' && !caps.gemini.available && caps.antigravityCli.available)
+        ? 'Antigravity CLI (agy)'
+        : `Gemini (${caps.gemini.model})`;
+
+    sendSse(res, 'progress', {
+      stage: 'analyzing',
+      percent: 65,
+      message: `Synthesizing Micro-SaaS ideas from ${tavilyResult.snippets.length} threads using ${initialProviderLabel}...`,
+      tavilyCreditsUsed: tavilyCreditsSpent,
+      snippetsFound: tavilyResult.snippets.length,
+    });
+
+    const aiResult = await extractIdeasWithProvider(niche, tavilyResult.snippets, {
+      provider: requestedProvider,
+      signal: controller.signal,
+      onFallback: () => {
+        sendSse(res, 'progress', {
+          stage: 'analyzing',
+          percent: 72,
+          message: `Gemini API failed — switching to Antigravity CLI (agy) for synthesis...`,
+          tavilyCreditsUsed: tavilyCreditsSpent,
+          snippetsFound: tavilyResult.snippets.length,
+        });
+      },
+    });
+
+    if (controller.signal.aborted || streamClosed) {
+      await recordUsage({
+        tavilyCredits: tavilyCreditsSpent,
+        geminiUsage: aiResult.usage,
+      });
+      return;
+    }
+
+    sendSse(res, 'progress', {
+      stage: 'saving',
+      percent: 88,
+      message: `Saving ${aiResult.ideas.length} validated opportunities to MongoDB...`,
+      tavilyCreditsUsed: tavilyCreditsSpent,
+      snippetsFound: tavilyResult.snippets.length,
+      geminiUsage: aiResult.usage,
+    });
+
+    const savedIdeas = await Idea.insertMany(aiResult.ideas);
+
+    await recordUsage({
+      tavilyCredits: tavilyCreditsSpent,
+      geminiUsage: aiResult.usage,
+      completedScan: true,
+    });
+
+    const usageSummary = await buildUsageSummary();
+
+    sendSse(res, 'complete', {
+      niche,
+      snippetsAnalyzed: tavilyResult.snippets.length,
+      ideas: savedIdeas,
+      providerUsed: aiResult.usage.provider,
+      fallbackUsed: Boolean(aiResult.fallbackUsed),
+      scanUsage: {
+        tavilyCredits: tavilyCreditsSpent,
+        gemini: aiResult.usage,
+      },
+      usageSummary,
+    });
+
+    return res.end();
+  } catch (err) {
+    if (tavilyCreditsSpent > 0) {
+      await recordUsage({ tavilyCredits: tavilyCreditsSpent }).catch(() => {});
+    }
+
+    if (err?.name === 'AbortError' || controller.signal.aborted || streamClosed) {
+      if (!res.writableEnded) {
+        res.end();
+      }
+      return;
+    }
+
+    console.error('[PainPoint Radar Stream Error]', err?.message || err);
+    sendSse(res, 'error', {
+      error: err?.message || 'Market scan failed.',
+    });
+    if (!res.writableEnded) {
+      res.end();
+    }
+  }
+});
+
+/**
+ * POST /api/research
+ * Non-streaming endpoint kept for direct API calls.
+ */
+router.post('/research', async (req, res, next) => {
+  try {
+    const niche = typeof req.body?.niche === 'string' ? req.body.niche.trim() : '';
+    const requestedProvider =
+      typeof req.body?.provider === 'string' ? req.body.provider.trim() : 'auto';
+    const requestedSearchEngine =
+      typeof req.body?.searchEngine === 'string'
+        ? req.body.searchEngine.trim()
+        : process.env.SEARCH_ENGINE || 'free';
+
+    if (!niche || niche.length < 2) {
+      return res.status(400).json({
+        error: 'Please provide a valid niche (at least 2 characters).',
+      });
+    }
+
+    const tavilyResult = await searchPainPointsWithEngine(niche, {
+      searchEngine: requestedSearchEngine,
+    });
+    if (tavilyResult.snippets.length === 0) {
+      await recordUsage({ tavilyCredits: tavilyResult.creditsUsed });
+      return res.status(404).json({
+        error: `No relevant pain-point discussions were found for "${niche}". Try broadening the niche term.`,
+      });
+    }
+
+    const savedTavilyResults = await saveSearchResults(
+      niche,
+      tavilyResult.snippets,
+      tavilyResult.sourceEngine || requestedSearchEngine
+    );
+
+    const aiResult = await extractIdeasWithProvider(niche, tavilyResult.snippets, {
+      provider: requestedProvider,
+    });
+    const savedIdeas = await Idea.insertMany(aiResult.ideas);
+
+    await recordUsage({
+      tavilyCredits: tavilyResult.creditsUsed,
+      geminiUsage: aiResult.usage,
+      completedScan: true,
+    });
+
+    const usageSummary = await buildUsageSummary();
+
+    return res.status(201).json({
+      niche,
+      snippetsAnalyzed: tavilyResult.snippets.length,
+      ideas: savedIdeas,
+      tavilyResults: savedTavilyResults,
+      providerUsed: aiResult.usage.provider,
+      fallbackUsed: Boolean(aiResult.fallbackUsed),
+      scanUsage: {
+        tavilyCredits: tavilyResult.creditsUsed,
+        gemini: aiResult.usage,
+      },
+      usageSummary,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * GET /api/ideas
+ * Lists saved ideas sorted newest-first, with optional ?niche=... and ?bookmarked=true filters.
+ */
+router.get('/ideas', async (req, res, next) => {
+  try {
+    const filter = {};
+    const { niche, bookmarked } = req.query;
+
+    if (typeof niche === 'string' && niche.trim()) {
+      const escaped = niche.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      filter.niche = { $regex: escaped, $options: 'i' };
+    }
+
+    if (bookmarked === 'true') {
+      filter.isBookmarked = true;
+    }
+
+    const ideas = await Idea.find(filter).sort({ createdAt: -1 }).lean();
+    return res.json({ ideas });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * PATCH /api/ideas/:id/bookmark
+ * Toggles isBookmarked for a saved idea.
+ */
+router.patch('/ideas/:id/bookmark', async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ error: 'Invalid idea ID.' });
+    }
+
+    const idea = await Idea.findById(id);
+    if (!idea) {
+      return res.status(404).json({ error: 'Idea not found.' });
+    }
+
+    idea.isBookmarked = !idea.isBookmarked;
+    await idea.save();
+
+    return res.json({ idea });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * DELETE /api/ideas/:id
+ * Deletes a saved idea from MongoDB.
+ */
+router.delete('/ideas/:id', async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ error: 'Invalid idea ID.' });
+    }
+
+    const deleted = await Idea.findByIdAndDelete(id);
+    if (!deleted) {
+      return res.status(404).json({ error: 'Idea not found.' });
+    }
+
+    return res.json({ deletedId: id });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * GET /api/tavily-results
+ * Lists persisted Tavily search snippets sorted newest-first, with optional ?niche=... filter.
+ */
+router.get('/tavily-results', async (req, res, next) => {
+  try {
+    const filter = {};
+    const { niche } = req.query;
+
+    if (typeof niche === 'string' && niche.trim()) {
+      const escaped = niche.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      filter.niche = { $regex: escaped, $options: 'i' };
+    }
+
+    const results = await TavilyResult.find(filter).sort({ createdAt: -1 }).lean();
+    return res.json({ results });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * DELETE /api/tavily-results/:id
+ * Deletes a saved Tavily snippet.
+ */
+router.delete('/tavily-results/:id', async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ error: 'Invalid Tavily result ID.' });
+    }
+
+    const deleted = await TavilyResult.findByIdAndDelete(id);
+    if (!deleted) {
+      return res.status(404).json({ error: 'Tavily result not found.' });
+    }
+
+    return res.json({ deletedId: id });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * GET /api/auto-radar
+ * Returns autonomous scheduler configuration and live status.
+ */
+router.get('/auto-radar', async (_req, res, next) => {
+  try {
+    const status = await getAutoRadarStatus();
+    return res.json(status);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * PATCH /api/auto-radar
+ * Enables/disables Auto-Radar or updates interval, watchlist niches, and AI provider.
+ */
+router.patch('/auto-radar', async (req, res, next) => {
+  try {
+    const status = await updateAutoRadarConfig(req.body || {});
+    return res.json(status);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * POST /api/auto-radar/run-now
+ * Triggers the next Auto-Radar watchlist niche immediately in the background.
+ */
+router.post('/auto-radar/run-now', async (_req, res, next) => {
+  try {
+    void runAutoRadarCycle();
+    const status = await getAutoRadarStatus();
+    return res.status(202).json(status);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+export default router;

@@ -1,0 +1,368 @@
+import { execFileSync, spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const SCHEMA_PATH = path.resolve(__dirname, '../schemas/ideas.schema.json');
+const NICHE_SCHEMA_PATH = path.resolve(__dirname, '../schemas/nicheSuggestion.schema.json');
+
+function createAbortError() {
+  const error = new Error('Scan stopped by user.');
+  error.name = 'AbortError';
+  error.statusCode = 499;
+  return error;
+}
+
+/**
+ * Locate the Antigravity CLI (`agy`) binary on PATH or common install locations.
+ * @returns {string | null}
+ */
+export function resolveAgyBinary() {
+  const configured = process.env.AGY_CLI_PATH?.trim();
+  if (configured && fs.existsSync(configured)) {
+    return configured;
+  }
+
+  const isWin = process.platform === 'win32';
+  const lookupCmd = isWin ? 'where.exe' : 'which';
+
+  try {
+    const output = execFileSync(lookupCmd, ['agy'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 3000,
+    });
+    const firstMatch = output
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find(Boolean);
+    if (firstMatch) {
+      return firstMatch;
+    }
+  } catch {
+    // Not found on PATH; check common install locations below
+  }
+
+  const home = os.homedir();
+  const candidates = isWin
+    ? [
+        path.join(process.env.LOCALAPPDATA || '', 'agy', 'bin', 'agy.exe'),
+        path.join(home, 'AppData', 'Local', 'agy', 'bin', 'agy.exe'),
+        path.join(home, '.local', 'bin', 'agy.exe'),
+        path.join(home, '.local', 'bin', 'agy.cmd'),
+        path.join(home, '.antigravity-cli', 'agy.exe'),
+        path.join(process.env.LOCALAPPDATA || '', 'Programs', 'antigravity-cli', 'agy.exe'),
+      ]
+    : [
+        path.join(home, '.local', 'bin', 'agy'),
+        '/usr/local/bin/agy',
+        '/opt/homebrew/bin/agy',
+      ];
+
+  for (const candidate of candidates) {
+    if (candidate && fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+
+  return null;
+}
+
+function normalizeIdeas(rawIdeas, niche, snippets) {
+  const allowedUrls = new Set(snippets.map((s) => s.url));
+  const fallbackUrls = snippets.slice(0, 2).map((s) => s.url);
+
+  return rawIdeas.slice(0, 5).map((item) => {
+    const validUrls = Array.isArray(item.sourceUrls)
+      ? item.sourceUrls.filter((url) => typeof url === 'string' && allowedUrls.has(url))
+      : [];
+
+    const score = Number(item.willingnessToPayScore);
+    const clampedScore = Number.isFinite(score)
+      ? Math.min(10, Math.max(1, Math.round(score)))
+      : 6;
+
+    return {
+      niche: niche.trim(),
+      problemSummary: String(item.problemSummary || '').trim(),
+      targetCustomer: String(item.targetCustomer || '').trim(),
+      proposedMicroSaaS: String(item.proposedMicroSaaS || '').trim(),
+      monetizationModel: String(item.monetizationModel || 'Subscription ($29/mo)').trim(),
+      willingnessToPayScore: clampedScore,
+      sourceUrls: validUrls.length > 0 ? [...new Set(validUrls)] : fallbackUrls,
+      isBookmarked: false,
+    };
+  });
+}
+
+function extractIdeasFromCliPayload(payload) {
+  if (Array.isArray(payload?.structured_output?.ideas)) {
+    return payload.structured_output.ideas;
+  }
+  if (Array.isArray(payload?.structured_output)) {
+    return payload.structured_output;
+  }
+
+  const rawText = typeof payload?.response === 'string' ? payload.response.trim() : '';
+  if (!rawText) return null;
+
+  const text = rawText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+
+  // Handle multiple newline-delimited JSON objects or fenced blocks
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .reverse();
+
+  for (const line of lines) {
+    try {
+      const parsed = JSON.parse(line);
+      if (Array.isArray(parsed)) return parsed;
+      if (Array.isArray(parsed?.ideas)) return parsed.ideas;
+    } catch {
+      // Try next line
+    }
+  }
+
+  const jsonMatch = text.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
+  if (!jsonMatch) return null;
+
+  try {
+    const parsed = JSON.parse(jsonMatch[0]);
+    if (Array.isArray(parsed)) return parsed;
+    if (Array.isArray(parsed?.ideas)) return parsed.ideas;
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+async function runAgyPrompt({ promptInstruction, schemaPath, signal }) {
+  if (signal?.aborted) {
+    throw createAbortError();
+  }
+
+  const agyBin = resolveAgyBinary();
+  if (!agyBin) {
+    const installHint =
+      process.platform === 'win32'
+        ? 'Install it in PowerShell with: irm https://antigravity.google/cli/install.ps1 | iex (then run "agy" once to sign in), or set AGY_CLI_PATH in backend/.env.'
+        : 'Install it with: curl -fsSL https://antigravity.google/cli/install.sh | bash (then run "agy" once to sign in), or set AGY_CLI_PATH in backend/.env.';
+    const error = new Error(`Antigravity CLI (agy) is not installed or not on PATH. ${installHint}`);
+    error.statusCode = 500;
+    throw error;
+  }
+
+  const agyModel = process.env.AGY_MODEL?.trim() || 'gemini-3.8-flash-low';
+  const args = [
+    '-p',
+    promptInstruction,
+    '--output-format',
+    'json',
+    '--json-schema',
+    schemaPath,
+    '--disable-slash-commands',
+    '--model',
+    agyModel,
+  ];
+
+  const envelope = await new Promise((resolve, reject) => {
+    const child = spawn(agyBin, args, {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+
+    let stdout = '';
+    let stderr = '';
+    let settled = false;
+
+    const cleanup = () => {
+      signal?.removeEventListener('abort', onAbort);
+    };
+
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      try {
+        child.kill();
+      } catch {
+        // Ignore kill failures
+      }
+      reject(createAbortError());
+    };
+
+    if (signal) {
+      if (signal.aborted) {
+        onAbort();
+        return;
+      }
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+
+    child.stdout.on('data', (chunk) => {
+      stdout += chunk.toString();
+    });
+
+    child.stderr.on('data', (chunk) => {
+      stderr += chunk.toString();
+    });
+
+    child.on('error', (err) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new Error(`Failed to launch Antigravity CLI (${agyBin}): ${err.message}`));
+    });
+
+    child.on('close', (code) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+
+      const trimmed = stdout.trim();
+      if (!trimmed) {
+        const msg = stderr.trim() || `Antigravity CLI exited with code ${code} and no output.`;
+        const error = new Error(msg);
+        error.statusCode = 502;
+        reject(error);
+        return;
+      }
+
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (parsed.status && parsed.status !== 'SUCCESS') {
+          const error = new Error(
+            parsed.error || `Antigravity CLI returned status ${parsed.status}.`
+          );
+          error.statusCode = 502;
+          reject(error);
+          return;
+        }
+        resolve(parsed);
+      } catch {
+        const msg = stderr.trim() || `Unexpected non-JSON output from Antigravity CLI: ${trimmed.slice(0, 200)}`;
+        const error = new Error(msg);
+        error.statusCode = 502;
+        reject(error);
+      }
+    });
+  });
+
+  const usageObj = envelope?.usage || {};
+  const promptTokens = Number(usageObj.input_tokens) || 0;
+  const outputTokens = Number(usageObj.output_tokens) || 0;
+  const thoughtsTokens = Number(usageObj.thinking_tokens) || 0;
+  const totalTokens =
+    Number(usageObj.total_tokens) || promptTokens + outputTokens + thoughtsTokens;
+
+  return {
+    envelope,
+    usage: {
+      provider: 'antigravity-cli',
+      model: agyModel,
+      promptTokens,
+      outputTokens,
+      thoughtsTokens,
+      totalTokens,
+    },
+  };
+}
+
+/**
+ * Extract 3-5 Micro-SaaS opportunities using Antigravity CLI (`agy`) in headless print mode.
+ * @param {string} niche
+ * @param {Array<{ title: string, url: string, content: string }>} snippets
+ * @param {{ signal?: AbortSignal }} [options]
+ */
+export async function extractIdeasWithAntigravityCli(niche, snippets, options = {}) {
+  const { signal } = options;
+
+  const formattedSnippets = snippets
+    .slice(0, 15)
+    .map(
+      (s, index) =>
+        `[${index + 1}] Title: ${s.title}\nURL: ${s.url}\nSnippet: ${String(s.content || '').slice(0, 500)}`
+    )
+    .join('\n\n')
+    .slice(0, 14000);
+
+  const promptInstruction = [
+    `You are an expert Micro-SaaS product strategist. Do NOT run shell commands or inspect workspace files; analyze ONLY the Evidence Snippets below.`,
+    `For niche "${niche}", return 3 to 5 distinct, specific, non-generic Micro-SaaS opportunities grounded strictly in the Evidence Snippets.`,
+    `Only include URLs in sourceUrls that appear verbatim in the Evidence Snippets.`,
+    ``,
+    `Evidence Snippets:`,
+    formattedSnippets,
+  ].join('\n');
+
+  const { envelope, usage } = await runAgyPrompt({
+    promptInstruction,
+    schemaPath: SCHEMA_PATH,
+    signal,
+  });
+
+  const rawIdeas = extractIdeasFromCliPayload(envelope);
+  if (!Array.isArray(rawIdeas) || rawIdeas.length === 0) {
+    const error = new Error('Antigravity CLI did not return structured Micro-SaaS ideas.');
+    error.statusCode = 502;
+    throw error;
+  }
+
+  return {
+    ideas: normalizeIdeas(rawIdeas, niche, snippets),
+    usage,
+  };
+}
+
+/**
+ * Use Antigravity CLI (`agy`) to dynamically suggest a fresh, high-potential niche.
+ */
+export async function suggestNicheWithAntigravityCli({
+  excludedNiches = [],
+  topIdeas = [],
+  trendingTitles = [],
+  signal,
+} = {}) {
+  const promptInstruction = [
+    `You are an autonomous Micro-SaaS market scout. Do NOT run shell commands or inspect workspace files.`,
+    `Pick ONE fresh, specific, high-intent B2B or prosumer niche (2 to 5 words) to scan next for software pain points.`,
+    `Do NOT pick any niche already in Excluded Niches.`,
+    `Excluded Niches: ${excludedNiches.length ? excludedNiches.join(', ') : 'None yet'}`,
+    `High-WTP Ideas Already Found: ${topIdeas.length ? topIdeas.map((i) => `${i.niche}: ${i.problemSummary}`).slice(0, 5).join(' | ') : 'None yet'}`,
+    `Live Internet Pain Signals: ${trendingTitles.length ? trendingTitles.slice(0, 10).join(' | ') : 'B2B workflow bottlenecks'}`,
+  ].join('\n');
+
+  const { envelope, usage } = await runAgyPrompt({
+    promptInstruction,
+    schemaPath: NICHE_SCHEMA_PATH,
+    signal,
+  });
+
+  let parsed = envelope?.structured_output;
+  if (!parsed?.niche && typeof envelope?.response === 'string') {
+    const cleaned = envelope.response.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+    const match = cleaned.match(/\{[\s\S]*\}/);
+    if (match) {
+      try {
+        parsed = JSON.parse(match[0]);
+      } catch {
+        parsed = null;
+      }
+    }
+  }
+
+  const niche = String(parsed?.niche || '').trim();
+  if (!niche) {
+    throw new Error('Antigravity CLI did not return a niche suggestion.');
+  }
+
+  return {
+    niche,
+    rationale: String(parsed?.rationale || 'High-intent workflow bottleneck spotted in live threads.').trim(),
+    usage,
+  };
+}

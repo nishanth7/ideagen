@@ -1,0 +1,123 @@
+# PainPoint Radar
+
+A full-stack MEAN (MongoDB, Express.js, Angular, Node.js) MVP that searches the internet for real user frustrations via the **Tavily Search API**, extracts validated Micro-SaaS opportunities using **Google Gemini (`gemini-3.8-flash`)** structured outputs, and presents them in a **Samsung One UI**-inspired interface with Light & OLED Dark modes.
+
+## Project Structure
+
+```text
+ideagen/
+├── backend/                  # Node.js + Express + Mongoose + Tavily + Gemini API
+│   ├── models/Idea.js
+│   ├── routes/ideas.js
+│   ├── services/
+│   │   ├── geminiService.js
+│   │   └── tavilyService.js
+│   ├── .env.example
+│   ├── package.json
+│   └── server.js
+├── frontend/                 # Standalone Angular 19 (TypeScript + SCSS, One UI)
+│   └── src/app/
+│       ├── components/
+│       │   ├── idea-card/
+│       │   └── idea-skeleton/
+│       ├── models/idea.model.ts
+│       ├── services/
+│       │   ├── idea.service.ts
+│       │   └── theme.service.ts
+│       └── app.component.*
+└── README.md
+```
+
+## Prerequisites
+
+- **Node.js** `20+` and **npm**
+- **MongoDB** running locally (`mongodb://127.0.0.1:27017/painpoint-radar`) or a MongoDB Atlas connection string
+- **Tavily API Key** ([tavily.com](https://tavily.com))
+- **Google Gemini API Key** ([aistudio.google.com](https://aistudio.google.com))
+
+## 1. Run the Backend (`/backend`)
+
+```bash
+cd backend
+npm install
+```
+
+Create a `.env` file from `.env.example` and fill in your credentials:
+
+```bash
+# macOS / Linux
+cp .env.example .env
+
+# Windows PowerShell
+Copy-Item .env.example .env
+```
+
+Update `backend/.env`:
+
+```env
+PORT=5000
+MONGO_URI=mongodb://127.0.0.1:27017/painpoint-radar
+TAVILY_API_KEY=your_tavily_api_key_here
+GEMINI_API_KEY=your_gemini_api_key_here
+AI_PROVIDER=auto
+GEMINI_MODEL=gemini-3.8-flash
+```
+
+### Optional: Using Antigravity CLI (`agy`) as AI Provider
+
+If the Gemini API key hits quota/deprecation limits (or you prefer local CLI auth), you can use the **Antigravity CLI (`agy`)** as a fallback (`AI_PROVIDER=auto`) or primary provider (`AI_PROVIDER=antigravity-cli`, or select **Antigravity CLI (`agy`)** in the UI):
+
+```powershell
+# Install Antigravity CLI on Windows PowerShell
+irm https://antigravity.google/cli/install.ps1 | iex
+
+# Sign in once interactively
+agy
+```
+
+If `agy` is installed outside `PATH`, set `AGY_CLI_PATH` in `backend/.env`.
+
+Start the Express API server:
+
+```bash
+npm run dev
+```
+
+Or run without file watching:
+
+```bash
+npm start
+```
+
+The backend API will run at `http://localhost:5000`.
+
+## 2. Run the Frontend (`/frontend`)
+
+In a second terminal:
+
+```bash
+cd frontend
+npm install
+npm start
+```
+
+Open `http://localhost:4300` in your browser (port `4300` is configured in `frontend/angular.json` to avoid Windows Hyper-V/WinNAT excluded port ranges around `4200`).
+
+> **Windows PowerShell tip:** If `ng` is blocked by execution policy, `npm start` works directly, or run `cmd /c "ng serve"`.
+
+## API Endpoints
+
+- `POST /api/research/stream` — Streams real-time scan progress via SSE (`preparing`, `searching`, `analyzing`, `saving`, `complete`) with client-side abort (`Stop Scan`), Tavily credit counts, and Gemini token metrics.
+- `POST /api/research` — Body `{ "niche": "Embedded / IoT" }`. Runs 3 high-intent Tavily searches, extracts 3–5 structured Micro-SaaS ideas via `gemini-3.8-flash`, saves them to MongoDB, and returns them with `scanUsage`.
+- `GET /api/usage` — Returns cumulative tracked Tavily credits and Gemini tokens plus live Tavily account credit usage (`GET https://api.tavily.com/usage`).
+- `GET /api/ideas` — Returns saved ideas sorted newest-first. Supports optional query parameters `?niche=...` and `?bookmarked=true`.
+- `PATCH /api/ideas/:id/bookmark` — Toggles `isBookmarked` on an idea.
+- `DELETE /api/ideas/:id` — Deletes an idea from MongoDB.
+- `GET /api/tavily-results` — Returns saved raw Tavily search results sorted newest-first (supports `?niche=...`).
+- `DELETE /api/tavily-results/:id` — Deletes a saved Tavily search result.
+- `GET /api/auto-radar` — Returns Auto-Radar autonomous scheduler config and live status.
+- `PATCH /api/auto-radar` — Toggles `enabled`, or updates `intervalMinutes`, `niches` watchlist, and `provider`.
+- `POST /api/auto-radar/run-now` — Immediately triggers the next Auto-Radar watchlist niche.
+- `GET /api/health` — Returns API and MongoDB connection status.
+- **Search Engines**: Defaults to **Free Web Radar (`0 credits`)** using public JSON APIs (Reddit via PullPush, Hacker News Algolia, GitHub Issues, StackExchange), with optional **Tavily Search API** support.
+- **Auto-Radar Mode**: Flip the One UI toggle switch to scan your customizable niche watchlist automatically using zero-credit Free Web Radar + your chosen AI provider.

@@ -1,0 +1,103 @@
+<article class="idea-card" [class.is-busy]="isBusy">
+  <header class="card-top">
+    <span class="customer-badge" [title]="idea.targetCustomer">
+      {{ idea.targetCustomer }}
+    </span>
+    <span class="score-pill" [ngClass]="scoreClass">
+      Score: {{ idea.willingnessToPayScore }}/10
+    </span>
+  </header>
+
+  <div class="card-body">
+    <h3 class="problem-headline">{{ idea.problemSummary }}</h3>
+    <p class="saas-pitch">{{ idea.proposedMicroSaaS }}</p>
+  </div>
+
+  <div class="monetization-row">
+    <span class="monetization-label">Pricing &amp; Model</span>
+    <span class="monetization-value">{{ idea.monetizationModel }}</span>
+  </div>
+
+  @if (idea.sourceUrls.length > 0) {
+    <div class="sources-row" aria-label="Evidence sources">
+      @for (url of idea.sourceUrls; track url) {
+        <a
+          class="source-pill"
+          [href]="url"
+          target="_blank"
+          rel="noopener noreferrer"
+          [title]="url"
+        >
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path
+              d="M11 3h6v6M17 3l-8 8M8 5H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-3"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          <span>{{ formatSourceLabel(url) }}</span>
+        </a>
+      }
+    </div>
+  }
+
+  <footer class="card-footer">
+    <div class="meta-info">
+      <span class="niche-tag">{{ idea.niche }}</span>
+      <span class="meta-dot" aria-hidden="true">&middot;</span>
+      <time [attr.datetime]="idea.createdAt">
+        {{ idea.createdAt | date: 'MMM d, y' }}
+      </time>
+    </div>
+
+    <div class="card-actions">
+      <button
+        type="button"
+        class="icon-btn bookmark-btn"
+        [class.active]="idea.isBookmarked"
+        [disabled]="isBusy"
+        (click)="onToggleBookmark()"
+        [attr.aria-label]="idea.isBookmarked ? 'Remove from Starred Vault' : 'Save to Starred Vault'"
+        [title]="idea.isBookmarked ? 'Remove from Starred Vault' : 'Save to Starred Vault'"
+      >
+        @if (idea.isBookmarked) {
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path
+              d="M12 2.5l2.93 5.94 6.56.95-4.74 4.62 1.12 6.53L12 17.45l-5.87 3.09 1.12-6.53-4.74-4.62 6.56-.95L12 2.5z"
+            />
+          </svg>
+        } @else {
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M12 2.5l2.93 5.94 6.56.95-4.74 4.62 1.12 6.53L12 17.45l-5.87 3.09 1.12-6.53-4.74-4.62 6.56-.95L12 2.5z"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linejoin="round"
+            />
+          </svg>
+        }
+      </button>
+
+      <button
+        type="button"
+        class="icon-btn delete-btn"
+        [disabled]="isBusy"
+        (click)="onDelete()"
+        aria-label="Delete idea"
+        title="Delete idea"
+      >
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path
+            d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </button>
+    </div>
+  </footer>
+</article>

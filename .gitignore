@@ -1,0 +1,18 @@
+# Dependencies
+node_modules/
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Angular & build artifacts
+dist/
+.angular/
+tmp/
+out-tsc/
+
+# Archives & OS files
+*.zip
+.DS_Store
+Thumbs.db

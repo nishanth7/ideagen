@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "niche": {
+      "type": "string",
+      "description": "A specific, underserved B2B or prosumer Micro-SaaS niche (2 to 5 words) not in the excluded list."
+    },
+    "rationale": {
+      "type": "string",
+      "description": "One concise sentence explaining the urgent workflow pain or market opportunity."
+    }
+  },
+  "required": ["niche", "rationale"],
+  "additionalProperties": false
+}
