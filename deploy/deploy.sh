@@ -7,10 +7,10 @@ BRANCH="${BRANCH:-main}"
 echo "==> [Deploy] Using APP_DIR=$APP_DIR (branch: $BRANCH)"
 cd "$APP_DIR"
 
-echo "==> [Deploy] Pulling latest changes..."
+echo "==> [Deploy] Syncing tracked files with origin/$BRANCH..."
 git fetch origin "$BRANCH"
-git checkout "$BRANCH"
-git pull --ff-only origin "$BRANCH"
+git checkout -B "$BRANCH" "origin/$BRANCH"
+git reset --hard "origin/$BRANCH"
 
 echo "==> [Deploy] Installing backend dependencies..."
 cd "$APP_DIR/backend"
