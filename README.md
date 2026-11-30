@@ -122,6 +122,46 @@ The Angular dev server binds `0.0.0.0:4300` and proxies `/api` directly to the b
    ```
    Express serves both the API and the built Angular app on `http://<YOUR_VM_IP>:5000`.
 
+## 4. Automatic Pull, `npm install`, & Restart on Every GitHub Push
+
+Every push to `main` can automatically run `git pull`, `npm install` (backend + frontend), `npm run build`, and restart both `painpoint-backend` and `painpoint-frontend` via **PM2**.
+
+### One-Time VM Setup (PM2)
+
+```bash
+npm install -g pm2
+cd /path/to/ideagen   # e.g. /root/ideagen
+bash deploy/deploy.sh
+pm2 startup           # run the printed command so PM2 survives reboots
+```
+
+### Option A: GitHub Actions Auto-Deploy (Recommended)
+
+Workflow file: `.github/workflows/deploy.yml`.
+
+Add these **Repository Secrets** in GitHub (**Settings -> Secrets and variables -> Actions**):
+- `VM_HOST`: `162.35.28.139`
+- `VM_USER`: your SSH user (e.g. `root` or `ubuntu`)
+- `VM_SSH_KEY`: your private SSH key for that VM user
+- `VM_PORT`: `22` *(optional)*
+- `APP_DIR`: path to your cloned repo on the VM, e.g. `/root/ideagen` *(optional, defaults to `/root/ideagen`)*
+
+### Option B: Direct GitHub Webhook on the VM (No SSH Secret Needed)
+
+Run the standalone HMAC-verified webhook listener (`deploy/webhook.js`):
+
+```bash
+sudo ufw allow 9000/tcp
+WEBHOOK_SECRET="choose-a-strong-secret" APP_DIR="/root/ideagen" pm2 start deploy/webhook.js --name painpoint-webhook
+pm2 save
+```
+
+Then in GitHub (**Settings -> Webhooks -> Add webhook**):
+- **Payload URL**: `http://162.35.28.139:9000/webhook`
+- **Content type**: `application/json`
+- **Secret**: the same `WEBHOOK_SECRET`
+- **Events**: Just the `push` event
+
 > **Windows PowerShell tip:** If `ng` is blocked by execution policy, `npm start` works directly, or run `cmd /c "ng serve"`.
 
 ## API Endpoints
