@@ -279,7 +279,7 @@ async function runAgyPrompt({ promptInstruction, schemaPath, signal }) {
  * @param {{ signal?: AbortSignal }} [options]
  */
 export async function extractIdeasWithAntigravityCli(niche, snippets, options = {}) {
-  const { signal } = options;
+  const { signal, existingIdeas = [] } = options;
 
   const formattedSnippets = snippets
     .slice(0, 15)
@@ -290,10 +290,20 @@ export async function extractIdeasWithAntigravityCli(niche, snippets, options = 
     .join('\n\n')
     .slice(0, 14000);
 
+  const existingNote = existingIdeas.length
+    ? [
+        ``,
+        `Already Saved Ideas (DO NOT repeat, rephrase, or produce variants of these):`,
+        ...existingIdeas.slice(0, 10).map((e) => `- [${e.niche}] ${e.problemSummary}`),
+      ]
+    : [];
+
   const promptInstruction = [
     `You are an expert Micro-SaaS product strategist. Do NOT run shell commands or inspect workspace files; analyze ONLY the Evidence Snippets below.`,
-    `For niche "${niche}", return 3 to 5 distinct, specific, non-generic Micro-SaaS opportunities grounded strictly in the Evidence Snippets.`,
+    `For niche "${niche}", return 2 to 4 genuinely DISTINCT, specific, non-generic Micro-SaaS opportunities.`,
+    `CRITICAL: Each idea MUST address a DIFFERENT problem and cite DIFFERENT primary sourceUrls from the Evidence Snippets (never clone multiple ideas from the same 1 post).`,
     `Only include URLs in sourceUrls that appear verbatim in the Evidence Snippets.`,
+    ...existingNote,
     ``,
     `Evidence Snippets:`,
     formattedSnippets,
@@ -322,6 +332,7 @@ export async function extractIdeasWithAntigravityCli(niche, snippets, options = 
  * Use Antigravity CLI (`agy`) to dynamically suggest a fresh, high-potential niche.
  */
 export async function suggestNicheWithAntigravityCli({
+  targetIndustry = null,
   excludedNiches = [],
   topIdeas = [],
   trendingTitles = [],
@@ -329,11 +340,14 @@ export async function suggestNicheWithAntigravityCli({
 } = {}) {
   const promptInstruction = [
     `You are an autonomous Micro-SaaS market scout. Do NOT run shell commands or inspect workspace files.`,
-    `Pick ONE fresh, specific, high-intent B2B or prosumer niche (2 to 5 words) to scan next for software pain points.`,
+    targetIndustry
+      ? `Target Industry Sector: "${targetIndustry}". Pick ONE crisp, searchable 2 to 3 word workflow topic INSIDE "${targetIndustry}" (example style: "dental billing", "freight detention", "shopify returns", "HVAC estimating").`
+      : `Pick ONE crisp, searchable 2 to 3 word B2B or prosumer workflow topic.`,
+    `Avoid 4-5 word jargon phrases like "Compliance Auditing" — keep it short (2-3 words) so real forum discussions match.`,
     `Do NOT pick any niche already in Excluded Niches.`,
     `Excluded Niches: ${excludedNiches.length ? excludedNiches.join(', ') : 'None yet'}`,
-    `High-WTP Ideas Already Found: ${topIdeas.length ? topIdeas.map((i) => `${i.niche}: ${i.problemSummary}`).slice(0, 5).join(' | ') : 'None yet'}`,
-    `Live Internet Pain Signals: ${trendingTitles.length ? trendingTitles.slice(0, 10).join(' | ') : 'B2B workflow bottlenecks'}`,
+    `Already Discovered Ideas (avoid overlap): ${topIdeas.length ? topIdeas.map((i) => `${i.niche}: ${i.problemSummary}`).slice(0, 5).join(' | ') : 'None yet'}`,
+    `Live Practitioner Threads: ${trendingTitles.length ? trendingTitles.slice(0, 10).join(' | ') : targetIndustry || 'B2B workflow bottlenecks'}`,
   ].join('\n');
 
   const { envelope, usage } = await runAgyPrompt({

@@ -134,6 +134,7 @@ export interface AutoRadarStatus {
   intervalMinutes: number;
   niches: string[];
   recentAutoNiches: string[];
+  recentIndustries?: string[];
   nextNiche: string;
   provider: AiProviderChoice;
   searchEngine: SearchEngineChoice;
@@ -142,6 +143,7 @@ export interface AutoRadarStatus {
   lastRunAt: string | null;
   nextRunAt: string | null;
   lastNiche: string | null;
+  lastIndustry?: string | null;
   lastAiRationale: string | null;
   lastStatus: string;
   lastError: string | null;

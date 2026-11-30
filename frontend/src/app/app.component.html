@@ -202,7 +202,12 @@
             </p>
             @if (autoRadar()?.enabled && autoRadar()?.lastAiRationale) {
               <p class="auto-radar-rationale">
-                <strong>AI Insight:</strong> {{ autoRadar()?.lastAiRationale }}
+                @if (autoRadar()?.lastIndustry) {
+                  <strong>{{ autoRadar()?.lastIndustry }}:</strong>
+                } @else {
+                  <strong>AI Insight:</strong>
+                }
+                {{ autoRadar()?.lastAiRationale }}
               </p>
             }
             @if (autoRadar()?.lastError) {

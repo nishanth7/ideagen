@@ -57,7 +57,7 @@ function createAbortError() {
  * @param {{ signal?: AbortSignal }} [options]
  */
 export async function extractMicroSaaSIdeas(niche, snippets, options = {}) {
-  const { signal } = options;
+  const { signal, existingIdeas = [] } = options;
 
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || apiKey === 'your_gemini_api_key_here') {
@@ -81,17 +81,26 @@ export async function extractMicroSaaSIdeas(niche, snippets, options = {}) {
     )
     .join('\n\n');
 
+  const existingNote = existingIdeas.length
+    ? [
+        ``,
+        `Already Saved Ideas (DO NOT repeat, rephrase, or produce variants of these):`,
+        ...existingIdeas.slice(0, 12).map((e) => `- [${e.niche}] ${e.problemSummary}`),
+      ]
+    : [];
+
   const prompt = [
     `You are an expert Micro-SaaS product strategist and market researcher.`,
     `Analyze the following live internet search snippets for the niche: "${niche}".`,
-    `Identify 3 to 5 distinct, specific, non-generic Micro-SaaS opportunities grounded strictly in the user frustrations, complaints, and tool requests below.`,
+    `Identify 2 to 4 genuinely DISTINCT, concrete, non-generic Micro-SaaS opportunities grounded strictly in DIFFERENT user frustrations below.`,
     ``,
     `Rules:`,
-    `- Do NOT invent generic AI wrapper ideas unrelated to the snippets.`,
-    `- Each idea must solve a concrete workflow bottleneck or expensive-tool complaint shown in the evidence.`,
+    `- Each idea MUST solve a DIFFERENT core workflow bottleneck and cite DIFFERENT primary sourceUrls (never create 2-3 ideas from the same single post).`,
+    `- Do NOT invent generic AI wrapper, marketing dashboard, or vague "audit/compliance" ideas unrelated to the snippets.`,
     `- Keep problemSummary punchy (1-2 sentences) and proposedMicroSaaS specific about the core feature.`,
     `- Only include URLs in sourceUrls that appear verbatim in the snippets below.`,
     `- Rate willingnessToPayScore honestly from 1 to 10 based on urgency, business value, and existing spend.`,
+    ...existingNote,
     ``,
     `Evidence Snippets:`,
     formattedSnippets,
@@ -197,6 +206,7 @@ const NICHE_SUGGESTION_SCHEMA = {
  * Use Gemini to dynamically suggest a fresh, high-potential niche based on live trending pain points.
  */
 export async function suggestNicheWithGemini({
+  targetIndustry = null,
   excludedNiches = [],
   topIdeas = [],
   trendingTitles = [],
@@ -218,18 +228,21 @@ export async function suggestNicheWithGemini({
 
   const prompt = [
     `You are an autonomous Micro-SaaS market scout.`,
-    `Pick ONE fresh, specific, high-intent B2B or prosumer niche (2 to 5 words) to scan next for software pain points.`,
+    targetIndustry
+      ? `Target Industry Sector: "${targetIndustry}". Pick ONE crisp, searchable 2 to 3 word workflow topic INSIDE "${targetIndustry}" (example style: "dental billing", "freight detention", "shopify returns", "HVAC estimating").`
+      : `Pick ONE crisp, searchable 2 to 3 word B2B or prosumer workflow topic.`,
+    `Avoid overly narrow 4-5 word jargon phrases like "Independent Escrow Compliance Auditing" — keep it short (2-3 words) so live forum searches match real discussions.`,
     `Do NOT pick any niche already in Excluded Niches (or minor rewordings of them).`,
     ``,
     `Excluded Niches: ${excludedNiches.length ? excludedNiches.join(', ') : 'None yet'}`,
     ``,
-    `High-WTP Ideas Already Found:`,
+    `Already Discovered Ideas (avoid overlap):`,
     topIdeas.length
-      ? topIdeas.map((i) => `- ${i.niche}: ${i.problemSummary} (WTP ${i.willingnessToPayScore}/10)`).join('\n')
+      ? topIdeas.map((i) => `- ${i.niche}: ${i.problemSummary}`).slice(0, 6).join('\n')
       : '- None yet',
     ``,
-    `Live Internet Pain Signals Right Now:`,
-    trendingTitles.length ? trendingTitles.map((t) => `- ${t}`).join('\n') : '- General B2B workflow automation',
+    `Live Practitioner Threads Spotted Right Now:`,
+    trendingTitles.length ? trendingTitles.map((t) => `- ${t}`).join('\n') : `- ${targetIndustry || 'Small business workflows'}`,
   ].join('\n');
 
   const response = await ai.models.generateContent({

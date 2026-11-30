@@ -1,19 +1,43 @@
+import { matchSubredditsForNiche } from './industryCatalog.js';
+
 const PAIN_KEYWORDS = [
   'wish there was',
   'is there a tool',
   'frustrat',
   'hate',
   'manual',
+  'spreadsheet',
+  'excel',
   'too expensive',
   'alternative',
   'workaround',
   'annoying',
   'waste of time',
+  'hours a week',
+  'hours every',
   'struggl',
-  'problem',
   'broken',
   'pain',
+  'software',
+  'automate',
 ];
+
+const BLOCKED_SUBREDDITS = new Set([
+  'wellthatsucks',
+  'catastrophicfailure',
+  'deals',
+  'techdealsandalerts',
+  'funny',
+  'memes',
+  'politics',
+  'news',
+  'worldnews',
+  'cryptocurrency',
+  'crypto',
+  'askreddit',
+  'canadianforces',
+  'teenagers',
+]);
 
 function createAbortError() {
   const error = new Error('Scan stopped by user.');
@@ -29,9 +53,31 @@ function stripHtml(input) {
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
-    .replace(/&#x27;|&#39;/g, "'")
+    .replace(/&#x27;|&#39;|&#x200B;/gi, "'")
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function isCleanBody(text) {
+  const lower = String(text || '').toLowerCase().trim();
+  if (!lower || lower === '[removed]' || lower === '[deleted]') return false;
+  if (lower.startsWith('[removed]') || lower.startsWith('[deleted]')) return false;
+  return true;
+}
+
+function isBlockedSubreddit(sub) {
+  const lower = String(sub || '').toLowerCase().trim();
+  if (!lower) return false;
+  if (lower.startsWith('u_')) return true;
+  if (BLOCKED_SUBREDDITS.has(lower)) return true;
+  return (
+    lower.includes('deal') ||
+    lower.includes('coupon') ||
+    lower.includes('promo') ||
+    lower.includes('talesfrom') ||
+    lower.includes('nosleep') ||
+    lower.includes('writingprompts')
+  );
 }
 
 function scorePainSignal(text) {
@@ -40,8 +86,17 @@ function scorePainSignal(text) {
   for (const kw of PAIN_KEYWORDS) {
     if (lower.includes(kw)) score += 2;
   }
-  if (text.length > 120) score += 1;
+  if (text.length >= 140) score += 2;
+  if (lower.includes('?')) score += 1;
   return score;
+}
+
+function simplifySearchQuery(niche) {
+  const words = String(niche || '')
+    .trim()
+    .split(/\s+/)
+    .filter((w) => w.length >= 2);
+  return words.slice(0, 3).join(' ');
 }
 
 async function fetchJsonSafe(url, { signal, headers = {} } = {}) {
@@ -59,64 +114,90 @@ async function fetchJsonSafe(url, { signal, headers = {} } = {}) {
   return response.json();
 }
 
-async function searchRedditViaPullPush(niche, signal) {
-  const clean = niche.trim();
-  const subQuery = encodeURIComponent(clean);
-  const painQuery = encodeURIComponent(`${clean} tool OR alternative OR frustrating OR wish`);
+function pushRedditPost(items, post, queryLabel, bonusScore = 0) {
+  if (isBlockedSubreddit(post.subreddit)) return;
+  const title = stripHtml(post.title || '');
+  const rawBody = stripHtml(post.selftext || '');
+  const body = isCleanBody(rawBody) ? rawBody : '';
+  const combined = body ? `${title} — ${body}` : title;
 
-  const [subs, comments] = await Promise.allSettled([
+  if (combined.length < 65) return;
+
+  const url = post.permalink
+    ? `https://www.reddit.com${post.permalink}`
+    : post.full_link || '';
+  if (!url) return;
+
+  const painScore = scorePainSignal(combined) + (body ? 3 : 0) + bonusScore;
+  if (painScore < 2) return;
+
+  items.push({
+    title: title || `r/${post.subreddit || 'reddit'} discussion`,
+    url,
+    content: combined.slice(0, 750),
+    query: queryLabel,
+    painScore,
+  });
+}
+
+async function searchRedditViaPullPush(niche, subreddits, signal) {
+  const clean = simplifySearchQuery(niche);
+  const encodedNiche = encodeURIComponent(clean);
+  const requests = [
     fetchJsonSafe(
-      `https://api.pullpush.io/reddit/search/submission/?q=${painQuery}&size=10`,
+      `https://api.pullpush.io/reddit/search/submission/?q=${encodedNiche}&size=15`,
       { signal }
-    ),
+    ).then((data) => ({ kind: 'sub', label: `Reddit: ${clean}`, data })),
     fetchJsonSafe(
-      `https://api.pullpush.io/reddit/search/comment/?q=${subQuery}&size=10`,
+      `https://api.pullpush.io/reddit/search/comment/?q=${encodedNiche}&size=15`,
       { signal }
-    ),
-  ]);
+    ).then((data) => ({ kind: 'comment', label: `Reddit Comments: ${clean}`, data })),
+  ];
 
-  const items = [];
-
-  if (subs.status === 'fulfilled' && Array.isArray(subs.value?.data)) {
-    for (const post of subs.value.data) {
-      const subreddit = String(post.subreddit || '').toLowerCase();
-      if (subreddit.includes('deal') || subreddit.includes('coupon')) continue;
-
-      const body = stripHtml(post.selftext || '');
-      const title = stripHtml(post.title || '');
-      const combined = body ? `${title} — ${body}` : title;
-      if (combined.length < 40) continue;
-
-      const url = post.permalink
-        ? `https://www.reddit.com${post.permalink}`
-        : post.full_link || '';
-      if (!url) continue;
-
-      items.push({
-        title: title || `r/${post.subreddit || 'reddit'} discussion`,
-        url,
-        content: combined.slice(0, 700),
-        query: `Reddit (PullPush): ${clean}`,
-        painScore: scorePainSignal(combined) + 2,
-      });
-    }
+  // Also query industry-matched practitioner subreddits with single pain-point terms (no OR!)
+  const painTerms = ['spreadsheet', 'frustrating', 'manual', 'software'];
+  for (let i = 0; i < Math.min(subreddits.length, 3); i++) {
+    const sub = subreddits[i];
+    const term = painTerms[i % painTerms.length];
+    requests.push(
+      fetchJsonSafe(
+        `https://api.pullpush.io/reddit/search/submission/?subreddit=${encodeURIComponent(sub)}&q=${encodeURIComponent(term)}&size=8`,
+        { signal }
+      ).then((data) => ({ kind: 'sub', label: `r/${sub} (${term})`, bonus: 6, data }))
+    );
   }
 
-  if (comments.status === 'fulfilled' && Array.isArray(comments.value?.data)) {
-    for (const c of comments.value.data) {
-      const body = stripHtml(c.body || '');
-      if (body.length < 70 || body === '[deleted]' || body === '[removed]') continue;
+  const settled = await Promise.allSettled(requests);
+  const items = [];
 
-      const url = c.permalink ? `https://www.reddit.com${c.permalink}` : '';
-      if (!url) continue;
+  for (const res of settled) {
+    if (res.status !== 'fulfilled') continue;
+    const { kind, label, bonus = 0, data } = res.value;
+    const list = Array.isArray(data?.data) ? data.data : [];
 
-      items.push({
-        title: `Reddit comment in r/${c.subreddit || 'community'}`,
-        url,
-        content: body.slice(0, 700),
-        query: `Reddit Comments (PullPush): ${clean}`,
-        painScore: scorePainSignal(body) + 1,
-      });
+    if (kind === 'sub') {
+      for (const post of list) {
+        pushRedditPost(items, post, label, bonus);
+      }
+    } else {
+      for (const c of list) {
+        if (isBlockedSubreddit(c.subreddit)) continue;
+        const body = stripHtml(c.body || '');
+        if (!isCleanBody(body) || body.length < 85) continue;
+        const url = c.permalink ? `https://www.reddit.com${c.permalink}` : '';
+        if (!url) continue;
+
+        const painScore = scorePainSignal(body) + 1;
+        if (painScore < 2) continue;
+
+        items.push({
+          title: `Practitioner comment in r/${c.subreddit || 'reddit'}`,
+          url,
+          content: body.slice(0, 750),
+          query: label,
+          painScore,
+        });
+      }
     }
   }
 
@@ -124,10 +205,9 @@ async function searchRedditViaPullPush(niche, signal) {
 }
 
 async function searchHackerNews(niche, signal) {
-  const clean = niche.trim();
-  const q1 = encodeURIComponent(clean);
+  const clean = simplifySearchQuery(niche);
   const data = await fetchJsonSafe(
-    `https://hn.algolia.com/api/v1/search?query=${q1}&tags=(story,comment)&hitsPerPage=12`,
+    `https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(clean)}&tags=(story,comment)&hitsPerPage=12`,
     { signal }
   );
 
@@ -137,20 +217,23 @@ async function searchHackerNews(niche, signal) {
   for (const hit of hits) {
     const text = stripHtml(hit.comment_text || hit.story_text || '');
     const title = stripHtml(hit.title || hit.story_title || 'Hacker News discussion');
-    const combined = text || title;
-    if (combined.length < 35) continue;
+    const combined = text ? `${title} — ${text}` : title;
+    if (combined.length < 65) continue;
 
     const url = hit.objectID
       ? `https://news.ycombinator.com/item?id=${hit.objectID}`
       : hit.url || '';
     if (!url) continue;
 
+    const painScore = scorePainSignal(combined) + (text ? 2 : 0);
+    if (painScore < 2) continue;
+
     items.push({
       title,
       url,
-      content: combined.slice(0, 700),
+      content: combined.slice(0, 750),
       query: `Hacker News: ${clean}`,
-      painScore: scorePainSignal(combined) + (text ? 2 : 0),
+      painScore,
     });
   }
 
@@ -158,13 +241,13 @@ async function searchHackerNews(niche, signal) {
 }
 
 async function searchGitHubAndStackExchange(niche, signal) {
-  const clean = niche.trim();
-  const ghQuery = encodeURIComponent(`${clean} frustrating OR "feature request" OR workaround is:issue`);
+  const clean = simplifySearchQuery(niche);
+  const ghQuery = encodeURIComponent(`${clean} workaround is:issue`);
   const seQuery = encodeURIComponent(clean);
 
   const [gh, se] = await Promise.allSettled([
     fetchJsonSafe(
-      `https://api.github.com/search/issues?q=${ghQuery}&per_page=8`,
+      `https://api.github.com/search/issues?q=${ghQuery}&per_page=6`,
       { signal }
     ),
     fetchJsonSafe(
@@ -180,14 +263,17 @@ async function searchGitHubAndStackExchange(niche, signal) {
       const title = stripHtml(issue.title || '');
       const body = stripHtml(issue.body || '');
       const combined = body ? `${title} — ${body}` : title;
-      if (!issue.html_url || combined.length < 40) continue;
+      if (!issue.html_url || combined.length < 75) continue;
+
+      const painScore = scorePainSignal(combined);
+      if (painScore < 3) continue;
 
       items.push({
         title: title || 'GitHub Issue',
         url: issue.html_url,
-        content: combined.slice(0, 700),
+        content: combined.slice(0, 750),
         query: `GitHub Issues: ${clean}`,
-        painScore: scorePainSignal(combined) + 1,
+        painScore,
       });
     }
   }
@@ -197,14 +283,17 @@ async function searchGitHubAndStackExchange(niche, signal) {
       const title = stripHtml(q.title || '');
       const body = stripHtml(q.body || '');
       const combined = body ? `${title} — ${body}` : title;
-      if (!q.link || combined.length < 40) continue;
+      if (!q.link || combined.length < 75) continue;
+
+      const painScore = scorePainSignal(combined);
+      if (painScore < 2) continue;
 
       items.push({
         title: title || 'StackOverflow Question',
         url: q.link,
-        content: combined.slice(0, 700),
+        content: combined.slice(0, 750),
         query: `StackExchange: ${clean}`,
-        painScore: scorePainSignal(combined),
+        painScore,
       });
     }
   }
@@ -215,7 +304,7 @@ async function searchGitHubAndStackExchange(niche, signal) {
 /**
  * Search Reddit (PullPush), Hacker News, GitHub Issues, and StackExchange with ZERO API credits.
  * @param {string} niche
- * @param {{ signal?: AbortSignal, onQueryComplete?: (info: { completed: number, total: number, query: string, creditsUsed: number, snippetsFound: number }) => void }} [options]
+ * @param {{ signal?: AbortSignal, subreddits?: string[], onQueryComplete?: Function }} [options]
  */
 export async function searchPainPointsFree(niche, options = {}) {
   const { signal, onQueryComplete } = options;
@@ -224,10 +313,24 @@ export async function searchPainPointsFree(niche, options = {}) {
     throw createAbortError();
   }
 
+  const matchedSubs =
+    Array.isArray(options.subreddits) && options.subreddits.length > 0
+      ? options.subreddits
+      : matchSubredditsForNiche(niche);
+
   const sources = [
-    { label: 'Reddit Discussions (PullPush)', fn: () => searchRedditViaPullPush(niche, signal) },
-    { label: 'Hacker News (Algolia)', fn: () => searchHackerNews(niche, signal) },
-    { label: 'GitHub Issues & StackExchange', fn: () => searchGitHubAndStackExchange(niche, signal) },
+    {
+      label: 'Reddit Practitioner Threads (PullPush)',
+      fn: () => searchRedditViaPullPush(niche, matchedSubs, signal),
+    },
+    {
+      label: 'Hacker News (Algolia)',
+      fn: () => searchHackerNews(niche, signal),
+    },
+    {
+      label: 'GitHub Issues & StackExchange',
+      fn: () => searchGitHubAndStackExchange(niche, signal),
+    },
   ];
 
   const allItems = [];
@@ -274,7 +377,6 @@ export async function searchPainPointsFree(niche, options = {}) {
     throw error;
   }
 
-  // Prioritize strongest pain-point matches while keeping diversity across sources
   allItems.sort((a, b) => b.painScore - a.painScore);
 
   const snippets = allItems.slice(0, 15).map(({ title, url, content, query }) => ({
@@ -293,39 +395,54 @@ export async function searchPainPointsFree(niche, options = {}) {
 }
 
 /**
- * Fetch live Ask HN & Reddit pain-point headlines (0 credits) to inspire dynamic AI niche picking.
- * @param {AbortSignal} [signal]
- * @returns {Promise<string[]>}
+ * Fetch real practitioner pain-point threads directly from an industry vertical's subreddits.
+ * Grounding dynamic niche discovery in real subreddit threads prevents hallucinated/repetitive niches.
  */
-export async function fetchTrendingPainSignals(signal) {
-  const [hnRes, redditRes] = await Promise.allSettled([
-    fetchJsonSafe(
-      'https://hn.algolia.com/api/v1/search_by_date?tags=ask_hn&hitsPerPage=8',
-      { signal }
-    ),
-    fetchJsonSafe(
-      'https://api.pullpush.io/reddit/search/submission/?q=frustrating+OR+%22wish+there+was%22+OR+%22is+there+a+tool%22&size=8',
-      { signal }
-    ),
-  ]);
+export async function fetchIndustryPainSignals(vertical, signal) {
+  const subs = vertical?.subreddits || [];
+  const terms = ['spreadsheet', 'manual', 'frustrating', 'software', 'tool'];
 
-  const titles = [];
+  const requests = subs.slice(0, 3).map((sub, idx) => {
+    const term = terms[idx % terms.length];
+    return fetchJsonSafe(
+      `https://api.pullpush.io/reddit/search/submission/?subreddit=${encodeURIComponent(sub)}&q=${encodeURIComponent(term)}&size=6`,
+      { signal }
+    ).then((data) => ({ sub, data }));
+  });
 
-  if (hnRes.status === 'fulfilled' && Array.isArray(hnRes.value?.hits)) {
-    for (const h of hnRes.value.hits) {
-      const title = stripHtml(h.title || '');
-      if (title.length > 15) titles.push(title);
+  const settled = await Promise.allSettled(requests);
+  const headlines = [];
+  const snippets = [];
+  const seenUrls = new Set();
+
+  for (const res of settled) {
+    if (res.status !== 'fulfilled') continue;
+    const { sub, data } = res.value;
+    const list = Array.isArray(data?.data) ? data.data : [];
+
+    for (const post of list) {
+      const title = stripHtml(post.title || '');
+      const rawBody = stripHtml(post.selftext || '');
+      const body = isCleanBody(rawBody) ? rawBody : '';
+      const combined = body ? `${title} — ${body}` : title;
+      if (combined.length < 50) continue;
+
+      const url = post.permalink ? `https://www.reddit.com${post.permalink}` : '';
+      if (url && !seenUrls.has(url)) {
+        seenUrls.add(url);
+        snippets.push({
+          title,
+          url,
+          content: combined.slice(0, 750),
+          query: `r/${sub}`,
+        });
+      }
+      headlines.push(`[r/${sub}] ${title}`);
     }
   }
 
-  if (redditRes.status === 'fulfilled' && Array.isArray(redditRes.value?.data)) {
-    for (const r of redditRes.value.data) {
-      const sub = String(r.subreddit || '').toLowerCase();
-      if (sub.includes('deal') || sub.includes('coupon')) continue;
-      const title = stripHtml(r.title || '');
-      if (title.length > 15) titles.push(`[r/${r.subreddit || 'reddit'}] ${title}`);
-    }
-  }
-
-  return [...new Set(titles)].slice(0, 14);
+  return {
+    headlines: [...new Set(headlines)].slice(0, 12),
+    snippets: snippets.slice(0, 10),
+  };
 }

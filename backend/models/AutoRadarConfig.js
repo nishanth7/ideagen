@@ -38,6 +38,10 @@ const autoRadarConfigSchema = new mongoose.Schema({
     type: [String],
     default: [],
   },
+  recentIndustries: {
+    type: [String],
+    default: [],
+  },
   nextNicheIndex: {
     type: Number,
     default: 0,
@@ -61,6 +65,10 @@ const autoRadarConfigSchema = new mongoose.Schema({
     default: null,
   },
   lastNiche: {
+    type: String,
+    default: null,
+  },
+  lastIndustry: {
     type: String,
     default: null,
   },

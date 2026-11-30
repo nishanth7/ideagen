@@ -13,6 +13,7 @@ import {
   extractIdeasWithProvider,
   getProviderCapabilities,
 } from '../services/aiProviderService.js';
+import { filterDuplicateIdeas } from '../services/ideaDedupeService.js';
 import {
   getAutoRadarStatus,
   runAutoRadarCycle,
@@ -209,8 +210,15 @@ router.post('/research/stream', async (req, res) => {
       snippetsFound: tavilyResult.snippets.length,
     });
 
+    const existingIdeas = await Idea.find()
+      .sort({ createdAt: -1 })
+      .limit(40)
+      .select('niche problemSummary proposedMicroSaaS sourceUrls')
+      .lean();
+
     const aiResult = await extractIdeasWithProvider(niche, tavilyResult.snippets, {
       provider: requestedProvider,
+      existingIdeas,
       signal: controller.signal,
       onFallback: () => {
         sendSse(res, 'progress', {
@@ -231,16 +239,22 @@ router.post('/research/stream', async (req, res) => {
       return;
     }
 
+    const { uniqueIdeas, skippedCount } = filterDuplicateIdeas(
+      aiResult.ideas,
+      existingIdeas
+    );
+
     sendSse(res, 'progress', {
       stage: 'saving',
       percent: 88,
-      message: `Saving ${aiResult.ideas.length} validated opportunities to MongoDB...`,
+      message: `Saving ${uniqueIdeas.length} unique opportunities to MongoDB${skippedCount ? ` (filtered ${skippedCount} duplicate)` : ''}...`,
       tavilyCreditsUsed: tavilyCreditsSpent,
       snippetsFound: tavilyResult.snippets.length,
       geminiUsage: aiResult.usage,
     });
 
-    const savedIdeas = await Idea.insertMany(aiResult.ideas);
+    const savedIdeas =
+      uniqueIdeas.length > 0 ? await Idea.insertMany(uniqueIdeas) : [];
 
     await recordUsage({
       tavilyCredits: tavilyCreditsSpent,
@@ -322,10 +336,19 @@ router.post('/research', async (req, res, next) => {
       tavilyResult.sourceEngine || requestedSearchEngine
     );
 
+    const existingIdeas = await Idea.find()
+      .sort({ createdAt: -1 })
+      .limit(40)
+      .select('niche problemSummary proposedMicroSaaS sourceUrls')
+      .lean();
+
     const aiResult = await extractIdeasWithProvider(niche, tavilyResult.snippets, {
       provider: requestedProvider,
+      existingIdeas,
     });
-    const savedIdeas = await Idea.insertMany(aiResult.ideas);
+    const { uniqueIdeas } = filterDuplicateIdeas(aiResult.ideas, existingIdeas);
+    const savedIdeas =
+      uniqueIdeas.length > 0 ? await Idea.insertMany(uniqueIdeas) : [];
 
     await recordUsage({
       tavilyCredits: tavilyResult.creditsUsed,

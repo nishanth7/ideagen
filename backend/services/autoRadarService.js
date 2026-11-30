@@ -1,7 +1,9 @@
 import { AutoRadarConfig, DEFAULT_NICHES } from '../models/AutoRadarConfig.js';
 import { Idea } from '../models/Idea.js';
 import { UsageStat } from '../models/UsageStat.js';
-import { fetchTrendingPainSignals } from './freeSearchService.js';
+import { fetchIndustryPainSignals } from './freeSearchService.js';
+import { filterDuplicateIdeas } from './ideaDedupeService.js';
+import { pickNextIndustryVertical } from './industryCatalog.js';
 import {
   saveSearchResults,
   searchPainPointsWithEngine,
@@ -31,6 +33,7 @@ async function getOrCreateConfig() {
         intervalMinutes: 60,
         niches: DEFAULT_NICHES,
         recentAutoNiches: [],
+        recentIndustries: [],
         nextNicheIndex: 0,
         provider: 'auto',
         searchEngine: 'free',
@@ -77,7 +80,20 @@ function scheduleNextTick(intervalMinutes) {
   }, delayMs);
 }
 
-async function resolveNextTargetNiche(config, signal) {
+function mergeUniqueSnippets(primarySnippets = [], fallbackSnippets = []) {
+  const merged = [];
+  const seenUrls = new Set();
+
+  for (const item of [...primarySnippets, ...fallbackSnippets]) {
+    if (!item?.url || seenUrls.has(item.url)) continue;
+    seenUrls.add(item.url);
+    merged.push(item);
+  }
+
+  return merged.slice(0, 15);
+}
+
+async function resolveNextTargetNiche(config, existingIdeas, signal) {
   const mode = config.discoveryMode || 'ai-dynamic';
   const niches =
     Array.isArray(config.niches) && config.niches.length > 0
@@ -88,6 +104,9 @@ async function resolveNextTargetNiche(config, signal) {
     const index = config.nextNicheIndex % niches.length;
     return {
       targetNiche: niches[index],
+      targetIndustry: 'Custom Watchlist',
+      subreddits: [],
+      industrySnippets: [],
       nextIndex: (index + 1) % niches.length,
       rationale: 'From your custom watchlist queue.',
       suggestionUsage: null,
@@ -95,44 +114,45 @@ async function resolveNextTargetNiche(config, signal) {
     };
   }
 
+  const vertical = pickNextIndustryVertical(config.recentIndustries || []);
+
   await AutoRadarConfig.updateOne(
     { key: 'global' },
     {
       $set: {
-        lastStatus: 'Discovering live pain-point trends & picking next niche with AI...',
+        lastStatus: `Inspecting live threads in "${vertical.industry}"...`,
         lastError: null,
         updatedAt: new Date(),
       },
     }
   );
 
-  const [existingIdeaNiches, topIdeas, trendingTitles] = await Promise.all([
-    Idea.distinct('niche'),
-    Idea.find({ willingnessToPayScore: { $gte: 7 } })
-      .sort({ createdAt: -1 })
-      .limit(6)
-      .select('niche problemSummary willingnessToPayScore')
-      .lean(),
-    fetchTrendingPainSignals(signal).catch(() => []),
-  ]);
+  const industrySignals = await fetchIndustryPainSignals(vertical, signal).catch(() => ({
+    headlines: [],
+    snippets: [],
+  }));
 
   const excludedNiches = [
     ...new Set([
       ...(config.recentAutoNiches || []),
-      ...existingIdeaNiches,
+      ...existingIdeas.map((i) => i.niche).filter(Boolean),
     ]),
-  ].slice(0, 30);
+  ].slice(0, 35);
 
   const suggestion = await suggestDynamicNicheWithProvider({
     provider: config.provider || 'auto',
+    targetIndustry: vertical.industry,
     excludedNiches,
-    topIdeas,
-    trendingTitles,
+    topIdeas: existingIdeas.slice(0, 8),
+    trendingTitles: industrySignals.headlines,
     signal,
   });
 
   return {
     targetNiche: suggestion.niche,
+    targetIndustry: vertical.industry,
+    subreddits: vertical.subreddits,
+    industrySnippets: industrySignals.snippets,
     nextIndex: config.nextNicheIndex,
     rationale: suggestion.rationale,
     suggestionUsage: suggestion.usage,
@@ -157,20 +177,28 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
   isRunningNow = true;
   currentRunningNiche =
     (config.discoveryMode || 'ai-dynamic') === 'ai-dynamic'
-      ? 'AI Trend Discovery'
+      ? 'Picking fresh industry...'
       : null;
   activeAbortController = new AbortController();
   const signal = activeAbortController.signal;
 
   let tavilyCreditsSpent = 0;
   let targetNiche = null;
+  let targetIndustry = null;
   let nextIndex = config.nextNicheIndex;
 
   try {
-    const resolved = await resolveNextTargetNiche(config, signal);
+    const existingIdeas = await Idea.find()
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .select('niche problemSummary proposedMicroSaaS targetCustomer sourceUrls willingnessToPayScore')
+      .lean();
+
+    const resolved = await resolveNextTargetNiche(config, existingIdeas, signal);
     targetNiche = resolved.targetNiche;
+    targetIndustry = resolved.targetIndustry;
     nextIndex = resolved.nextIndex;
-    currentRunningNiche = targetNiche;
+    currentRunningNiche = `${targetIndustry}: ${targetNiche}`;
 
     if (resolved.suggestionUsage) {
       await recordAutoUsage({ geminiUsage: resolved.suggestionUsage });
@@ -180,7 +208,7 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
       { key: 'global' },
       {
         $set: {
-          lastStatus: `Scanning "${targetNiche}"...`,
+          lastStatus: `Scanning "${targetNiche}" (${targetIndustry})...`,
           lastAiRationale: resolved.rationale,
           lastError: null,
           updatedAt: new Date(),
@@ -189,17 +217,23 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
     );
 
     const activeSearchEngine = config.searchEngine || 'free';
-    const tavilyResult = await searchPainPointsWithEngine(targetNiche, {
+    const searchResult = await searchPainPointsWithEngine(targetNiche, {
       searchEngine: activeSearchEngine,
+      subreddits: resolved.subreddits,
       signal,
     });
-    tavilyCreditsSpent = tavilyResult.creditsUsed;
+    tavilyCreditsSpent = searchResult.creditsUsed;
 
-    if (tavilyResult.snippets.length > 0) {
+    const combinedSnippets = mergeUniqueSnippets(
+      searchResult.snippets,
+      resolved.industrySnippets
+    );
+
+    if (combinedSnippets.length > 0) {
       await saveSearchResults(
         targetNiche,
-        tavilyResult.snippets,
-        tavilyResult.sourceEngine || activeSearchEngine
+        combinedSnippets,
+        searchResult.sourceEngine || activeSearchEngine
       );
     }
 
@@ -208,13 +242,16 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
       throw new Error('Auto-Radar scan cancelled.');
     }
 
-    if (tavilyResult.snippets.length === 0) {
+    if (combinedSnippets.length < 2) {
       await recordAutoUsage({ tavilyCredits: tavilyCreditsSpent });
-      throw new Error(`No pain-point threads found for "${targetNiche}".`);
+      throw new Error(
+        `Too few distinct pain-point threads found for "${targetNiche}" (${combinedSnippets.length}).`
+      );
     }
 
-    const aiResult = await extractIdeasWithProvider(targetNiche, tavilyResult.snippets, {
+    const aiResult = await extractIdeasWithProvider(targetNiche, combinedSnippets, {
       provider: config.provider || 'auto',
+      existingIdeas,
       signal,
     });
 
@@ -226,7 +263,15 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
       throw new Error('Auto-Radar scan cancelled.');
     }
 
-    await Idea.insertMany(aiResult.ideas);
+    const { uniqueIdeas, skippedCount } = filterDuplicateIdeas(
+      aiResult.ideas,
+      existingIdeas
+    );
+
+    if (uniqueIdeas.length > 0) {
+      await Idea.insertMany(uniqueIdeas);
+    }
+
     await recordAutoUsage({
       tavilyCredits: tavilyCreditsSpent,
       geminiUsage: aiResult.usage,
@@ -238,21 +283,33 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
       ? new Date(Date.now() + latest.intervalMinutes * 60 * 1000)
       : null;
 
-    const updatedRecent = resolved.isAiDynamic
-      ? [targetNiche, ...(latest.recentAutoNiches || []).filter((n) => n !== targetNiche)].slice(0, 30)
+    const updatedRecentNiches = resolved.isAiDynamic
+      ? [targetNiche, ...(latest.recentAutoNiches || []).filter((n) => n !== targetNiche)].slice(0, 35)
       : latest.recentAutoNiches || [];
+
+    const updatedRecentIndustries = resolved.isAiDynamic && targetIndustry
+      ? [targetIndustry, ...(latest.recentIndustries || []).filter((i) => i !== targetIndustry)].slice(0, 12)
+      : latest.recentIndustries || [];
+
+    const skipSuffix = skippedCount > 0 ? ` (filtered ${skippedCount} duplicate)` : '';
+    const statusText =
+      uniqueIdeas.length > 0
+        ? `Saved ${uniqueIdeas.length} unique ideas in ${targetIndustry}${skipSuffix}`
+        : `No net-new ideas in "${targetNiche}" (all ${skippedCount} duplicated existing vault)`;
 
     await AutoRadarConfig.updateOne(
       { key: 'global' },
       {
         $set: {
           nextNicheIndex: nextIndex,
-          recentAutoNiches: updatedRecent,
+          recentAutoNiches: updatedRecentNiches,
+          recentIndustries: updatedRecentIndustries,
           lastRunAt: new Date(),
           nextRunAt,
           lastNiche: targetNiche,
+          lastIndustry: targetIndustry,
           lastAiRationale: resolved.rationale,
-          lastStatus: `Saved ${aiResult.ideas.length} ideas for "${targetNiche}"`,
+          lastStatus: statusText,
           lastError: null,
           updatedAt: new Date(),
         },
@@ -273,14 +330,21 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
       ? new Date(Date.now() + latest.intervalMinutes * 60 * 1000)
       : null;
 
+    const updatedRecentIndustries =
+      targetIndustry && targetIndustry !== 'Custom Watchlist'
+        ? [targetIndustry, ...(latest.recentIndustries || []).filter((i) => i !== targetIndustry)].slice(0, 12)
+        : latest.recentIndustries || [];
+
     await AutoRadarConfig.updateOne(
       { key: 'global' },
       {
         $set: {
           nextNicheIndex: nextIndex,
+          recentIndustries: updatedRecentIndustries,
           lastRunAt: new Date(),
           nextRunAt,
           ...(targetNiche ? { lastNiche: targetNiche } : {}),
+          ...(targetIndustry ? { lastIndustry: targetIndustry } : {}),
           lastStatus: err?.name === 'AbortError' ? 'Stopped' : 'Error on last run',
           lastError: err?.message || 'Auto-Radar cycle failed.',
           updatedAt: new Date(),
@@ -307,7 +371,7 @@ export async function getAutoRadarStatus() {
   const discoveryMode = doc.discoveryMode || 'ai-dynamic';
   const nextNiche =
     discoveryMode === 'ai-dynamic'
-      ? 'AI Dynamic Niche'
+      ? 'Next Distinct Industry (AI)'
       : niches[doc.nextNicheIndex % niches.length];
 
   return {
@@ -316,6 +380,7 @@ export async function getAutoRadarStatus() {
     intervalMinutes: doc.intervalMinutes,
     niches,
     recentAutoNiches: doc.recentAutoNiches || [],
+    recentIndustries: doc.recentIndustries || [],
     nextNiche,
     provider: doc.provider,
     searchEngine: doc.searchEngine || 'free',
@@ -324,6 +389,7 @@ export async function getAutoRadarStatus() {
     lastRunAt: doc.lastRunAt,
     nextRunAt: doc.nextRunAt,
     lastNiche: doc.lastNiche,
+    lastIndustry: doc.lastIndustry || null,
     lastAiRationale: doc.lastAiRationale || null,
     lastStatus: doc.lastStatus,
     lastError: doc.lastError,
@@ -385,7 +451,7 @@ export async function updateAutoRadarConfig(updates = {}) {
     if (!current.enabled) {
       patch.lastStatus =
         (patch.discoveryMode ?? current.discoveryMode) === 'ai-dynamic'
-          ? 'Active — AI Dynamic Discovery'
+          ? 'Active — Multi-Industry AI Discovery'
           : 'Active — Watchlist Rotation';
       patch.lastError = null;
     }
