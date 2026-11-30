@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import mongoose from 'mongoose';
 import ideasRouter from './routes/ideas.js';
+import systemRouter from './routes/system.js';
 import { initAutoRadarScheduler } from './services/autoRadarService.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -35,6 +36,7 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
+app.use('/api/system', systemRouter);
 app.use('/api', ideasRouter);
 
 // Serve built Angular frontend when available (single-port production/VM mode)

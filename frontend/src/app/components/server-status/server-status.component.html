@@ -1,0 +1,261 @@
+@if (mode === 'pill') {
+  <button
+    type="button"
+    class="server-pill-btn"
+    [class.expanded]="expanded"
+    [class.offline]="connectionState() === 'offline'"
+    (click)="toggleExpand.emit()"
+    [attr.aria-expanded]="expanded"
+    aria-label="Toggle real-time server status telemetry"
+    title="Click to inspect detailed CPU, RAM, Disk, and runtime telemetry"
+  >
+    <span
+      class="stream-dot"
+      [class.live]="connectionState() === 'live'"
+      [class.paused]="connectionState() === 'paused'"
+      [class.offline]="connectionState() === 'offline'"
+      aria-hidden="true"
+    ></span>
+    <span class="pill-state">{{ statusLabel() }}</span>
+
+    @if (metrics(); as m) {
+      <span class="pill-divider" aria-hidden="true"></span>
+      <span class="pill-metric" [attr.data-severity]="getSeverity(m.cpu.usagePercent)">
+        CPU <strong>{{ m.cpu.usagePercent | number: '1.0-0' }}%</strong>
+      </span>
+      <span class="pill-metric" [attr.data-severity]="getSeverity(m.memory.usagePercent)">
+        RAM <strong>{{ m.memory.usagePercent | number: '1.0-0' }}%</strong>
+      </span>
+      @if (m.disk) {
+        <span class="pill-metric" [attr.data-severity]="getSeverity(m.disk.usagePercent)">
+          Disk <strong>{{ m.disk.usagePercent | number: '1.0-0' }}%</strong>
+        </span>
+      }
+    } @else {
+      <span class="pill-loading">Server metrics...</span>
+    }
+
+    <svg
+      class="chevron-icon"
+      [class.rotated]="expanded"
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M6 9l6 6 6-6"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+    </svg>
+  </button>
+} @else {
+  <section class="server-panel" aria-label="Real-time server status">
+    <div class="server-panel-header">
+      <div class="server-panel-title-group">
+        <span
+          class="stream-dot"
+          [class.live]="connectionState() === 'live'"
+          [class.paused]="connectionState() === 'paused'"
+          [class.offline]="connectionState() === 'offline'"
+          aria-hidden="true"
+        ></span>
+        <div>
+          <h2 class="server-panel-title">Server Telemetry</h2>
+          @if (metrics(); as m) {
+            <p class="server-panel-sub">
+              {{ m.system.hostname }} · {{ m.system.platform }}/{{ m.system.arch }} · Updated
+              {{ m.timestamp | date: 'mediumTime' }}
+            </p>
+          } @else {
+            <p class="server-panel-sub">Connecting to live SSE stream (/api/system/stream)...</p>
+          }
+        </div>
+      </div>
+
+      <div class="server-panel-actions">
+        <span class="stream-badge" [attr.data-state]="connectionState()">
+          {{ statusLabel() }}
+        </span>
+        <button type="button" class="panel-action-btn" (click)="onToggleStream()">
+          {{ isPaused() ? 'Resume' : 'Pause' }}
+        </button>
+        <button type="button" class="panel-action-btn" (click)="onRefreshNow()">
+          Refresh
+        </button>
+        <button
+          type="button"
+          class="panel-action-btn subtle"
+          (click)="toggleExpand.emit()"
+          aria-label="Collapse server telemetry"
+        >
+          Hide
+        </button>
+      </div>
+    </div>
+
+    @if (metrics(); as m) {
+      <div class="telemetry-grid">
+        <!-- CPU Card -->
+        <article class="telemetry-card">
+          <div class="card-top">
+            <div>
+              <span class="metric-label">CPU Load</span>
+              <div class="metric-value-row">
+                <strong class="metric-value">
+                  {{ m.cpu.usagePercent | number: '1.1-1' }}%
+                </strong>
+                <span class="metric-chip">{{ m.cpu.cores }} cores</span>
+              </div>
+            </div>
+            @if (cpuSparkline(); as pts) {
+              <svg class="sparkline" viewBox="0 0 120 28" preserveAspectRatio="none" aria-hidden="true">
+                <polyline
+                  fill="none"
+                  [attr.data-severity]="getSeverity(m.cpu.usagePercent)"
+                  class="sparkline-path"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  [attr.points]="pts"
+                />
+              </svg>
+            }
+          </div>
+
+          <div class="meter-track" role="progressbar" [attr.aria-valuenow]="m.cpu.usagePercent" aria-valuemin="0" aria-valuemax="100">
+            <div
+              class="meter-fill"
+              [attr.data-severity]="getSeverity(m.cpu.usagePercent)"
+              [style.width.%]="m.cpu.usagePercent"
+            ></div>
+          </div>
+
+          <div class="metric-footer">
+            <span class="truncate-text" [title]="m.cpu.model">{{ m.cpu.model }}</span>
+            <span>Node: {{ m.cpu.processPercent | number: '1.1-1' }}%</span>
+          </div>
+        </article>
+
+        <!-- RAM Card -->
+        <article class="telemetry-card">
+          <div class="card-top">
+            <div>
+              <span class="metric-label">Memory (RAM)</span>
+              <div class="metric-value-row">
+                <strong class="metric-value">
+                  {{ m.memory.usagePercent | number: '1.1-1' }}%
+                </strong>
+                <span class="metric-chip">
+                  {{ formatBytes(m.memory.usedBytes) }} / {{ formatBytes(m.memory.totalBytes) }}
+                </span>
+              </div>
+            </div>
+            @if (ramSparkline(); as pts) {
+              <svg class="sparkline" viewBox="0 0 120 28" preserveAspectRatio="none" aria-hidden="true">
+                <polyline
+                  fill="none"
+                  [attr.data-severity]="getSeverity(m.memory.usagePercent)"
+                  class="sparkline-path"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  [attr.points]="pts"
+                />
+              </svg>
+            }
+          </div>
+
+          <div class="meter-track" role="progressbar" [attr.aria-valuenow]="m.memory.usagePercent" aria-valuemin="0" aria-valuemax="100">
+            <div
+              class="meter-fill"
+              [attr.data-severity]="getSeverity(m.memory.usagePercent)"
+              [style.width.%]="m.memory.usagePercent"
+            ></div>
+          </div>
+
+          <div class="metric-footer">
+            <span>Free: {{ formatBytes(m.memory.freeBytes) }}</span>
+            <span>Node RSS: {{ formatBytes(m.memory.processRssBytes) }}</span>
+          </div>
+        </article>
+
+        <!-- Disk Card -->
+        <article class="telemetry-card">
+          <div class="card-top">
+            <div>
+              <span class="metric-label">Disk Storage</span>
+              @if (m.disk; as disk) {
+                <div class="metric-value-row">
+                  <strong class="metric-value">
+                    {{ disk.usagePercent | number: '1.1-1' }}%
+                  </strong>
+                  <span class="metric-chip">{{ disk.mount }}</span>
+                </div>
+              } @else {
+                <div class="metric-value-row">
+                  <strong class="metric-value">N/A</strong>
+                </div>
+              }
+            </div>
+          </div>
+
+          @if (m.disk; as disk) {
+            <div class="meter-track" role="progressbar" [attr.aria-valuenow]="disk.usagePercent" aria-valuemin="0" aria-valuemax="100">
+              <div
+                class="meter-fill"
+                [attr.data-severity]="getSeverity(disk.usagePercent)"
+                [style.width.%]="disk.usagePercent"
+              ></div>
+            </div>
+
+            <div class="metric-footer">
+              <span>Used: {{ formatBytes(disk.usedBytes) }} / {{ formatBytes(disk.totalBytes) }}</span>
+              <span>Free: {{ formatBytes(disk.freeBytes) }}</span>
+            </div>
+          } @else {
+            <p class="metric-unavailable">Disk stats unavailable on this filesystem.</p>
+          }
+        </article>
+
+        <!-- Runtime & Services Card -->
+        <article class="telemetry-card">
+          <div class="card-top">
+            <div>
+              <span class="metric-label">Runtime &amp; Database</span>
+              <div class="metric-value-row">
+                <span
+                  class="db-badge"
+                  [class.connected]="m.services.mongoState === 'connected'"
+                >
+                  MongoDB: {{ m.services.mongoState }}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div class="runtime-kv-grid">
+            <div class="kv-item">
+              <span class="kv-label">Host Uptime</span>
+              <strong class="kv-val">{{ formatUptime(m.system.uptimeSeconds) }}</strong>
+            </div>
+            <div class="kv-item">
+              <span class="kv-label">API Uptime</span>
+              <strong class="kv-val">{{ formatUptime(m.system.processUptimeSeconds) }}</strong>
+            </div>
+            <div class="kv-item">
+              <span class="kv-label">Node.js</span>
+              <strong class="kv-val">{{ m.system.nodeVersion }}</strong>
+            </div>
+            <div class="kv-item">
+              <span class="kv-label">Heap Used</span>
+              <strong class="kv-val">{{ formatBytes(m.memory.processHeapUsedBytes) }}</strong>
+            </div>
+          </div>
+        </article>
+      </div>
+    }
+  </section>
+}

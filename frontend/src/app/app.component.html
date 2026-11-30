@@ -2,6 +2,12 @@
   <!-- Viewing Area: Top ~35% of viewport -->
   <header class="viewing-area">
     <div class="top-utility-bar">
+      <app-server-status
+        mode="pill"
+        [expanded]="showServerPanel()"
+        (toggleExpand)="toggleServerPanel()"
+      />
+
       <button
         type="button"
         class="theme-toggle-pill"
@@ -42,6 +48,14 @@
 
   <!-- Interaction Area: Bottom ~65% of viewport -->
   <main class="interaction-area">
+    @if (showServerPanel()) {
+      <app-server-status
+        mode="panel"
+        [expanded]="showServerPanel()"
+        (toggleExpand)="toggleServerPanel()"
+      />
+    }
+
     <section class="control-panel" aria-label="Market research controls">
       <form class="search-pill-form" (ngSubmit)="onScanSubmit()">
         <div class="search-icon" aria-hidden="true">

@@ -3,6 +3,7 @@ import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular
 import { FormsModule } from '@angular/forms';
 import { IdeaCardComponent } from './components/idea-card/idea-card.component';
 import { IdeaSkeletonComponent } from './components/idea-skeleton/idea-skeleton.component';
+import { ServerStatusComponent } from './components/server-status/server-status.component';
 import { TavilyCardComponent } from './components/tavily-card/tavily-card.component';
 import {
   AiProviderChoice,
@@ -28,6 +29,7 @@ export type VaultTab = 'all' | 'starred' | 'tavily';
     FormsModule,
     IdeaCardComponent,
     IdeaSkeletonComponent,
+    ServerStatusComponent,
     TavilyCardComponent,
   ],
   templateUrl: './app.component.html',
@@ -63,6 +65,7 @@ export class AppComponent implements OnInit, OnDestroy {
   readonly autoRadar = signal<AutoRadarStatus | null>(null);
   readonly isTogglingAuto = signal(false);
   readonly newWatchlistNiche = signal('');
+  readonly showServerPanel = signal(this.readServerPanelPreference());
   private providerManuallyPicked = false;
   private searchEngineManuallyPicked = false;
 
@@ -124,6 +127,25 @@ export class AppComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.stopStreamFn?.();
     this.stopAutoPolling();
+  }
+
+  toggleServerPanel(): void {
+    const next = !this.showServerPanel();
+    this.showServerPanel.set(next);
+    try {
+      localStorage.setItem('painpoint-radar-server-panel', String(next));
+    } catch {
+      // Ignore storage failures
+    }
+  }
+
+  private readServerPanelPreference(): boolean {
+    try {
+      const saved = localStorage.getItem('painpoint-radar-server-panel');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
   }
 
   loadIdeas(): void {
