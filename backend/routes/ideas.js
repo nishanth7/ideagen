@@ -15,6 +15,7 @@ import {
 } from '../services/aiProviderService.js';
 import { filterDuplicateIdeas } from '../services/ideaDedupeService.js';
 import {
+  getAutoRadarHistory,
   getAutoRadarStatus,
   runAutoRadarCycle,
   updateAutoRadarConfig,
@@ -378,12 +379,12 @@ router.post('/research', async (req, res, next) => {
 
 /**
  * GET /api/ideas
- * Lists saved ideas sorted newest-first, with optional ?niche=... and ?bookmarked=true filters.
+ * Lists saved ideas with optional ?q=, ?niche=, ?bookmarked=true, ?minScore=, ?sort=newest|score, ?page=, ?limit=.
  */
 router.get('/ideas', async (req, res, next) => {
   try {
     const filter = {};
-    const { niche, bookmarked } = req.query;
+    const { niche, bookmarked, q, minScore, sort, page, limit } = req.query;
 
     if (typeof niche === 'string' && niche.trim()) {
       const escaped = niche.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -394,8 +395,66 @@ router.get('/ideas', async (req, res, next) => {
       filter.isBookmarked = true;
     }
 
-    const ideas = await Idea.find(filter).sort({ createdAt: -1 }).lean();
-    return res.json({ ideas });
+    const parsedMinScore = Number(minScore);
+    if (Number.isFinite(parsedMinScore) && parsedMinScore >= 1) {
+      filter.willingnessToPayScore = { $gte: parsedMinScore };
+    }
+
+    if (typeof q === 'string' && q.trim()) {
+      const escapedQ = q.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = { $regex: escapedQ, $options: 'i' };
+      filter.$or = [
+        { niche: regex },
+        { industry: regex },
+        { problemSummary: regex },
+        { targetCustomer: regex },
+        { proposedMicroSaaS: regex },
+      ];
+    }
+
+    const sortSpec =
+      sort === 'score'
+        ? { 'validationScorecard.totalScore': -1, willingnessToPayScore: -1, createdAt: -1 }
+        : { createdAt: -1 };
+
+    const pageNum = Math.max(1, Number(page) || 1);
+    const limitNum = Math.min(100, Math.max(1, Number(limit) || 24));
+    const skip = (pageNum - 1) * limitNum;
+
+    const [ideas, total, starredTotal] = await Promise.all([
+      Idea.find(filter).sort(sortSpec).skip(skip).limit(limitNum).lean(),
+      Idea.countDocuments(filter),
+      Idea.countDocuments({ isBookmarked: true }),
+    ]);
+
+    const totalPages = Math.max(1, Math.ceil(total / limitNum));
+
+    return res.json({
+      ideas,
+      total,
+      starredTotal,
+      page: pageNum,
+      limit: limitNum,
+      totalPages,
+      hasMore: pageNum < totalPages,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * DELETE /api/ideas/bulk/low-score
+ * Deletes unstarred ideas at or below maxScore (default 6) to clean up vault clutter.
+ */
+router.delete('/ideas/bulk/low-score', async (req, res, next) => {
+  try {
+    const maxScore = Math.min(9, Math.max(1, Number(req.query.maxScore) || 6));
+    const result = await Idea.deleteMany({
+      isBookmarked: false,
+      willingnessToPayScore: { $lte: maxScore },
+    });
+    return res.json({ deletedCount: result.deletedCount || 0 });
   } catch (err) {
     return next(err);
   }
@@ -455,14 +514,24 @@ router.delete('/ideas/:id', async (req, res, next) => {
 router.get('/tavily-results', async (req, res, next) => {
   try {
     const filter = {};
-    const { niche } = req.query;
+    const { niche, q, limit } = req.query;
 
     if (typeof niche === 'string' && niche.trim()) {
       const escaped = niche.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       filter.niche = { $regex: escaped, $options: 'i' };
     }
 
-    const results = await TavilyResult.find(filter).sort({ createdAt: -1 }).lean();
+    if (typeof q === 'string' && q.trim()) {
+      const escapedQ = q.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = { $regex: escapedQ, $options: 'i' };
+      filter.$or = [{ niche: regex }, { title: regex }, { content: regex }];
+    }
+
+    const limitNum = Math.min(120, Math.max(1, Number(limit) || 60));
+    const results = await TavilyResult.find(filter)
+      .sort({ createdAt: -1 })
+      .limit(limitNum)
+      .lean();
     return res.json({ results });
   } catch (err) {
     return next(err);
@@ -526,6 +595,19 @@ router.post('/auto-radar/run-now', async (_req, res, next) => {
     void runAutoRadarCycle();
     const status = await getAutoRadarStatus();
     return res.status(202).json(status);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * GET /api/auto-radar/history
+ * Returns recent Auto-Radar run logs.
+ */
+router.get('/auto-radar/history', async (req, res, next) => {
+  try {
+    const history = await getAutoRadarHistory(req.query.limit);
+    return res.json({ history });
   } catch (err) {
     return next(err);
   }

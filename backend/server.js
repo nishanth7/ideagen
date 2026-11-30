@@ -8,6 +8,14 @@ import mongoose from 'mongoose';
 import ideasRouter from './routes/ideas.js';
 import systemRouter from './routes/system.js';
 import { initAutoRadarScheduler } from './services/autoRadarService.js';
+import {
+  createAuthToken,
+  extractBearerToken,
+  isAuthEnabled,
+  requirePasscodeAuth,
+  verifyAuthToken,
+  verifyPasscode,
+} from './services/authService.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -36,8 +44,32 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
-app.use('/api/system', systemRouter);
-app.use('/api', ideasRouter);
+app.get('/api/auth/status', (req, res) => {
+  const authRequired = isAuthEnabled();
+  const token = extractBearerToken(req);
+  const authenticated = !authRequired || verifyAuthToken(token);
+  res.json({ authRequired, authenticated });
+});
+
+app.post('/api/auth/login', (req, res) => {
+  if (!isAuthEnabled()) {
+    return res.json({ authRequired: false, authenticated: true, token: null });
+  }
+
+  const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode : '';
+  if (!verifyPasscode(passcode)) {
+    return res.status(401).json({ error: 'Invalid passcode.' });
+  }
+
+  return res.json({
+    authRequired: true,
+    authenticated: true,
+    token: createAuthToken(),
+  });
+});
+
+app.use('/api/system', requirePasscodeAuth, systemRouter);
+app.use('/api', requirePasscodeAuth, ideasRouter);
 
 // Serve built Angular frontend when available (single-port production/VM mode)
 const frontendDistDir = path.resolve(__dirname, '../frontend/dist/frontend/browser');

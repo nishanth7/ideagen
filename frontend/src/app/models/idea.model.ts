@@ -1,11 +1,28 @@
+export interface EvidenceQuote {
+  url: string;
+  quote: string;
+}
+
+export interface ValidationScorecard {
+  painFrequency: number;
+  workaroundProof: number;
+  competitorWeakness: number;
+  soloBuildability: number;
+  totalScore: number;
+}
+
 export interface Idea {
   _id: string;
   niche: string;
+  industry?: string;
   problemSummary: string;
   targetCustomer: string;
   proposedMicroSaaS: string;
   monetizationModel: string;
   willingnessToPayScore: number;
+  incumbentTools?: string[];
+  evidenceQuotes?: EvidenceQuote[];
+  validationScorecard?: ValidationScorecard;
   sourceUrls: string[];
   isBookmarked: boolean;
   createdAt: string;
@@ -118,6 +135,12 @@ export interface ResearchResponse {
 
 export interface IdeasResponse {
   ideas: Idea[];
+  total?: number;
+  starredTotal?: number;
+  page?: number;
+  limit?: number;
+  totalPages?: number;
+  hasMore?: boolean;
 }
 
 export interface DeleteIdeaResponse {
@@ -148,4 +171,36 @@ export interface AutoRadarStatus {
   lastStatus: string;
   lastError: string | null;
   runsCompleted: number;
+}
+
+export interface AutoRadarRunLog {
+  _id: string;
+  industry: string;
+  niche: string;
+  searchEngine: string;
+  provider: string;
+  snippetsFound: number;
+  ideasSaved: number;
+  duplicatesFiltered: number;
+  tokensUsed: number;
+  tavilyCredits: number;
+  status: 'success' | 'skipped' | 'error' | 'stopped';
+  rationale: string | null;
+  error: string | null;
+  createdAt: string;
+}
+
+export interface AutoRadarHistoryResponse {
+  history: AutoRadarRunLog[];
+}
+
+export interface AuthStatusResponse {
+  authRequired: boolean;
+  authenticated: boolean;
+}
+
+export interface AuthLoginResponse {
+  authRequired: boolean;
+  authenticated: boolean;
+  token: string | null;
 }

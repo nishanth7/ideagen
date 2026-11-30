@@ -14,15 +14,16 @@ git pull --ff-only origin "$BRANCH"
 
 echo "==> [Deploy] Installing backend dependencies..."
 cd "$APP_DIR/backend"
-npm install
+npm install --omit=dev
 
-echo "==> [Deploy] Installing frontend dependencies & building..."
+echo "==> [Deploy] Installing frontend dependencies & building static bundle..."
 cd "$APP_DIR/frontend"
 npm install
 npm run build
 
-echo "==> [Deploy] Restarting backend & frontend via PM2..."
+echo "==> [Deploy] Restarting production server via PM2 (serves API + built Angular on PORT)..."
 cd "$APP_DIR"
+pm2 delete painpoint-frontend 2>/dev/null || true
 pm2 startOrRestart ecosystem.config.cjs --update-env
 pm2 save
 

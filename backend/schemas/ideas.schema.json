@@ -4,8 +4,8 @@
   "properties": {
     "ideas": {
       "type": "array",
-      "minItems": 3,
-      "maxItems": 5,
+      "minItems": 2,
+      "maxItems": 4,
       "items": {
         "type": "object",
         "properties": {
@@ -25,11 +25,40 @@
             "type": "string",
             "description": "Concrete pricing and revenue model (e.g., \"$29/mo per seat\")."
           },
+          "incumbentTools": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "0 to 3 named existing tools, spreadsheets, or competitors mentioned in the snippets."
+          },
+          "painFrequency": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "description": "How frequently users hit this workflow pain (1=rare, 10=daily)."
+          },
+          "workaroundProof": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "description": "Evidence of users hacking spreadsheets, Zapier, VAs, or manual labor (1=complaint only, 10=heavy paid/manual workaround)."
+          },
+          "competitorWeakness": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "description": "Evidence of incumbent tools being expensive, clunky, or poorly reviewed (1-10)."
+          },
           "willingnessToPayScore": {
             "type": "integer",
             "minimum": 1,
             "maximum": 10,
             "description": "Estimated willingness-to-pay score from 1 to 10."
+          },
+          "soloBuildability": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "description": "Feasibility for a solo founder to ship an MVP in 4-8 weeks (10=straightforward web SaaS, 1=heavy regulatory/hardware blocker)."
           },
           "sourceUrls": {
             "type": "array",
@@ -42,7 +71,12 @@
           "targetCustomer",
           "proposedMicroSaaS",
           "monetizationModel",
+          "incumbentTools",
+          "painFrequency",
+          "workaroundProof",
+          "competitorWeakness",
           "willingnessToPayScore",
+          "soloBuildability",
           "sourceUrls"
         ],
         "additionalProperties": false

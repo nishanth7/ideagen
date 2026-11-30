@@ -3,6 +3,9 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import {
   AiProviderChoice,
+  AuthLoginResponse,
+  AuthStatusResponse,
+  AutoRadarHistoryResponse,
   AutoRadarStatus,
   DeleteIdeaResponse,
   DiscoveryModeChoice,
@@ -15,6 +18,10 @@ import {
   ToggleBookmarkResponse,
   UsageSummary,
 } from '../models/idea.model';
+import {
+  AUTH_TOKEN_STORAGE_KEY,
+  getStoredAuthToken,
+} from './auth.interceptor';
 
 export interface StreamResearchCallbacks {
   onProgress: (event: ScanProgressEvent) => void;
@@ -24,6 +31,16 @@ export interface StreamResearchCallbacks {
   onAbort: () => void;
 }
 
+export interface IdeaQueryOptions {
+  niche?: string;
+  bookmarked?: boolean;
+  q?: string;
+  minScore?: number;
+  sort?: 'newest' | 'score';
+  page?: number;
+  limit?: number;
+}
+
 @Injectable({
   providedIn: 'root',
 })
@@ -31,7 +48,29 @@ export class IdeaService {
   private readonly http = inject(HttpClient);
   private readonly apiUrl = '/api';
 
-  getIdeas(options?: { niche?: string; bookmarked?: boolean }): Observable<IdeasResponse> {
+  getAuthStatus(): Observable<AuthStatusResponse> {
+    return this.http.get<AuthStatusResponse>(`${this.apiUrl}/auth/status`);
+  }
+
+  loginWithPasscode(passcode: string): Observable<AuthLoginResponse> {
+    return this.http.post<AuthLoginResponse>(`${this.apiUrl}/auth/login`, {
+      passcode,
+    });
+  }
+
+  saveAuthToken(token: string | null): void {
+    try {
+      if (token) {
+        localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+      } else {
+        localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  getIdeas(options?: IdeaQueryOptions): Observable<IdeasResponse> {
     let params = new HttpParams();
     if (options?.niche?.trim()) {
       params = params.set('niche', options.niche.trim());
@@ -39,17 +78,43 @@ export class IdeaService {
     if (options?.bookmarked) {
       params = params.set('bookmarked', 'true');
     }
+    if (options?.q?.trim()) {
+      params = params.set('q', options.q.trim());
+    }
+    if (options?.minScore && options.minScore > 0) {
+      params = params.set('minScore', String(options.minScore));
+    }
+    if (options?.sort) {
+      params = params.set('sort', options.sort);
+    }
+    if (options?.page) {
+      params = params.set('page', String(options.page));
+    }
+    if (options?.limit) {
+      params = params.set('limit', String(options.limit));
+    }
     return this.http.get<IdeasResponse>(`${this.apiUrl}/ideas`, { params });
+  }
+
+  deleteLowScoreIdeas(maxScore = 6): Observable<{ deletedCount: number }> {
+    const params = new HttpParams().set('maxScore', String(maxScore));
+    return this.http.delete<{ deletedCount: number }>(
+      `${this.apiUrl}/ideas/bulk/low-score`,
+      { params }
+    );
   }
 
   getUsage(): Observable<UsageSummary> {
     return this.http.get<UsageSummary>(`${this.apiUrl}/usage`);
   }
 
-  getTavilyResults(niche?: string): Observable<TavilyResultsResponse> {
+  getTavilyResults(niche?: string, q?: string): Observable<TavilyResultsResponse> {
     let params = new HttpParams();
     if (niche?.trim()) {
       params = params.set('niche', niche.trim());
+    }
+    if (q?.trim()) {
+      params = params.set('q', q.trim());
     }
     return this.http.get<TavilyResultsResponse>(`${this.apiUrl}/tavily-results`, {
       params,
@@ -64,6 +129,14 @@ export class IdeaService {
 
   getAutoRadarStatus(): Observable<AutoRadarStatus> {
     return this.http.get<AutoRadarStatus>(`${this.apiUrl}/auto-radar`);
+  }
+
+  getAutoRadarHistory(limit = 20): Observable<AutoRadarHistoryResponse> {
+    const params = new HttpParams().set('limit', String(limit));
+    return this.http.get<AutoRadarHistoryResponse>(
+      `${this.apiUrl}/auto-radar/history`,
+      { params }
+    );
   }
 
   updateAutoRadarConfig(payload: {
@@ -108,12 +181,18 @@ export class IdeaService {
 
     const run = async () => {
       try {
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+          Accept: 'text/event-stream',
+        };
+        const token = getStoredAuthToken();
+        if (token) {
+          headers['Authorization'] = `Bearer ${token}`;
+        }
+
         const response = await fetch(`${this.apiUrl}/research/stream`, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'text/event-stream',
-          },
+          headers,
           body: JSON.stringify({ niche: niche.trim(), provider, searchEngine }),
           signal: controller.signal,
         });
@@ -176,7 +255,7 @@ export class IdeaService {
         const message =
           err instanceof Error
             ? err.message
-            : 'Market scan failed. Verify your backend server, MongoDB, Tavily, and Gemini API keys.';
+            : 'Market scan failed. Verify your backend server, MongoDB, and AI provider settings.';
         callbacks.onError(message);
       }
     };

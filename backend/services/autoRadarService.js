@@ -1,4 +1,5 @@
 import { AutoRadarConfig, DEFAULT_NICHES } from '../models/AutoRadarConfig.js';
+import { AutoRadarRunLog } from '../models/AutoRadarRunLog.js';
 import { Idea } from '../models/Idea.js';
 import { UsageStat } from '../models/UsageStat.js';
 import { fetchIndustryPainSignals } from './freeSearchService.js';
@@ -251,6 +252,7 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
 
     const aiResult = await extractIdeasWithProvider(targetNiche, combinedSnippets, {
       provider: config.provider || 'auto',
+      industry: targetIndustry || '',
       existingIdeas,
       signal,
     });
@@ -317,6 +319,23 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
       }
     );
 
+    const totalTokens =
+      (resolved.suggestionUsage?.totalTokens || 0) + (aiResult.usage?.totalTokens || 0);
+
+    await AutoRadarRunLog.create({
+      industry: targetIndustry || '',
+      niche: targetNiche,
+      searchEngine: searchResult.sourceEngine || activeSearchEngine,
+      provider: aiResult.usage?.provider || config.provider || 'auto',
+      snippetsFound: combinedSnippets.length,
+      ideasSaved: uniqueIdeas.length,
+      duplicatesFiltered: skippedCount,
+      tokensUsed: totalTokens,
+      tavilyCredits: tavilyCreditsSpent,
+      status: uniqueIdeas.length > 0 ? 'success' : 'skipped',
+      rationale: resolved.rationale || null,
+    }).catch(() => {});
+
     if (latest.enabled) {
       scheduleNextTick(latest.intervalMinutes);
     }
@@ -335,6 +354,8 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
         ? [targetIndustry, ...(latest.recentIndustries || []).filter((i) => i !== targetIndustry)].slice(0, 12)
         : latest.recentIndustries || [];
 
+    const isStopped = err?.name === 'AbortError' || err?.message === 'Auto-Radar scan cancelled.';
+
     await AutoRadarConfig.updateOne(
       { key: 'global' },
       {
@@ -345,12 +366,26 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
           nextRunAt,
           ...(targetNiche ? { lastNiche: targetNiche } : {}),
           ...(targetIndustry ? { lastIndustry: targetIndustry } : {}),
-          lastStatus: err?.name === 'AbortError' ? 'Stopped' : 'Error on last run',
+          lastStatus: isStopped ? 'Stopped' : 'Error on last run',
           lastError: err?.message || 'Auto-Radar cycle failed.',
           updatedAt: new Date(),
         },
       }
     );
+
+    await AutoRadarRunLog.create({
+      industry: targetIndustry || '',
+      niche: targetNiche || '',
+      searchEngine: config.searchEngine || 'free',
+      provider: config.provider || 'auto',
+      snippetsFound: 0,
+      ideasSaved: 0,
+      duplicatesFiltered: 0,
+      tokensUsed: 0,
+      tavilyCredits: tavilyCreditsSpent,
+      status: isStopped ? 'stopped' : 'error',
+      error: err?.message || 'Auto-Radar cycle failed.',
+    }).catch(() => {});
 
     if (latest.enabled) {
       scheduleNextTick(latest.intervalMinutes);
@@ -470,6 +505,13 @@ export async function updateAutoRadarConfig(updates = {}) {
   }
 
   return getAutoRadarStatus();
+}
+
+export async function getAutoRadarHistory(limit = 20) {
+  return AutoRadarRunLog.find()
+    .sort({ createdAt: -1 })
+    .limit(Math.min(50, Math.max(1, Number(limit) || 20)))
+    .lean();
 }
 
 export async function initAutoRadarScheduler() {

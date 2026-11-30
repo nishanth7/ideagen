@@ -19,61 +19,19 @@ describe('AppComponent', () => {
     httpMock.verify();
   });
 
-  it('should create the app and load initial ideas and usage', () => {
-    const fixture = TestBed.createComponent(AppComponent);
-    fixture.detectChanges();
-
-    const ideasReq = httpMock.expectOne('/api/ideas');
-    expect(ideasReq.request.method).toBe('GET');
-    ideasReq.flush({ ideas: [] });
-
-    const tavilyReq = httpMock.expectOne('/api/tavily-results');
-    expect(tavilyReq.request.method).toBe('GET');
-    tavilyReq.flush({ results: [] });
-
-    const usageReq = httpMock.expectOne('/api/usage');
-    expect(usageReq.request.method).toBe('GET');
-    usageReq.flush({
-      tracked: {
-        tavilyCreditsTotal: 0,
-        geminiPromptTokensTotal: 0,
-        geminiOutputTokensTotal: 0,
-        geminiTotalTokensTotal: 0,
-        totalScans: 0,
-      },
-      tavilyAccount: null,
+  function flushBootstrapRequests() {
+    httpMock.expectOne('/api/auth/status').flush({
+      authRequired: false,
+      authenticated: true,
     });
-
-    const autoReq = httpMock.expectOne('/api/auto-radar');
-    expect(autoReq.request.method).toBe('GET');
-    autoReq.flush({
-      enabled: false,
-      discoveryMode: 'ai-dynamic',
-      intervalMinutes: 60,
-      niches: ['Embedded / IoT'],
-      recentAutoNiches: [],
-      nextNiche: 'AI Dynamic Niche',
-      provider: 'auto',
-      isRunningNow: false,
-      currentRunningNiche: null,
-      lastRunAt: null,
-      nextRunAt: null,
-      lastNiche: null,
-      lastAiRationale: null,
-      lastStatus: 'idle',
-      lastError: null,
-      runsCompleted: 0,
-      searchEngine: 'free',
+    httpMock.expectOne('/api/ideas?sort=newest&page=1&limit=24').flush({
+      ideas: [],
+      total: 0,
+      starredTotal: 0,
+      page: 1,
+      totalPages: 1,
+      hasMore: false,
     });
-
-    expect(fixture.componentInstance).toBeTruthy();
-  });
-
-  it('should render the PainPoint Radar header', () => {
-    const fixture = TestBed.createComponent(AppComponent);
-    fixture.detectChanges();
-
-    httpMock.expectOne('/api/ideas').flush({ ideas: [] });
     httpMock.expectOne('/api/tavily-results').flush({ results: [] });
     httpMock.expectOne('/api/usage').flush({
       tracked: {
@@ -91,20 +49,33 @@ describe('AppComponent', () => {
       intervalMinutes: 60,
       niches: ['Embedded / IoT'],
       recentAutoNiches: [],
-      nextNiche: 'AI Dynamic Niche',
+      nextNiche: 'Next Distinct Industry (AI)',
       provider: 'auto',
       isRunningNow: false,
       currentRunningNiche: null,
       lastRunAt: null,
       nextRunAt: null,
       lastNiche: null,
+      lastIndustry: null,
       lastAiRationale: null,
       lastStatus: 'idle',
       lastError: null,
       runsCompleted: 0,
       searchEngine: 'free',
     });
+  }
 
+  it('should create the app and load initial ideas and usage', () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    flushBootstrapRequests();
+    expect(fixture.componentInstance).toBeTruthy();
+  });
+
+  it('should render the PainPoint Radar header', () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    flushBootstrapRequests();
     fixture.detectChanges();
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('h1')?.textContent).toContain('PainPoint Radar');

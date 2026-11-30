@@ -1,8 +1,9 @@
 import { GoogleGenAI, Type } from '@google/genai';
+import { normalizeExtractedIdeas } from './ideaNormalizer.js';
 
 const IDEA_LIST_SCHEMA = {
   type: Type.ARRAY,
-  description: 'List of 3 to 5 distinct, validated Micro-SaaS startup opportunities.',
+  description: 'List of 2 to 4 distinct, validated Micro-SaaS startup opportunities.',
   items: {
     type: Type.OBJECT,
     properties: {
@@ -22,9 +23,30 @@ const IDEA_LIST_SCHEMA = {
         type: Type.STRING,
         description: 'Concrete pricing and revenue model (e.g., "$29/mo per seat", "$49/mo tiered SaaS").',
       },
+      incumbentTools: {
+        type: Type.ARRAY,
+        items: { type: Type.STRING },
+        description: '0 to 3 named existing tools, spreadsheets, or competitors mentioned in the snippets.',
+      },
+      painFrequency: {
+        type: Type.INTEGER,
+        description: 'Score 1-10 for how frequently users encounter this problem.',
+      },
+      workaroundProof: {
+        type: Type.INTEGER,
+        description: 'Score 1-10 for evidence of manual spreadsheets, Zapier, VAs, or paid workarounds.',
+      },
+      competitorWeakness: {
+        type: Type.INTEGER,
+        description: 'Score 1-10 for evidence of expensive, clunky, or 1-3 star incumbent gaps.',
+      },
       willingnessToPayScore: {
         type: Type.INTEGER,
         description: 'Estimated willingness-to-pay score from 1 (low) to 10 (urgent paid need) based on frustration intensity.',
+      },
+      soloBuildability: {
+        type: Type.INTEGER,
+        description: 'Score 1-10 for feasibility of a solo founder shipping an MVP in 4-8 weeks.',
       },
       sourceUrls: {
         type: Type.ARRAY,
@@ -37,7 +59,12 @@ const IDEA_LIST_SCHEMA = {
       'targetCustomer',
       'proposedMicroSaaS',
       'monetizationModel',
+      'incumbentTools',
+      'painFrequency',
+      'workaroundProof',
+      'competitorWeakness',
       'willingnessToPayScore',
+      'soloBuildability',
       'sourceUrls',
     ],
   },
@@ -57,7 +84,7 @@ function createAbortError() {
  * @param {{ signal?: AbortSignal }} [options]
  */
 export async function extractMicroSaaSIdeas(niche, snippets, options = {}) {
-  const { signal, existingIdeas = [] } = options;
+  const { signal, existingIdeas = [], industry = '' } = options;
 
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || apiKey === 'your_gemini_api_key_here') {
@@ -71,7 +98,6 @@ export async function extractMicroSaaSIdeas(niche, snippets, options = {}) {
   }
 
   const ai = new GoogleGenAI({ apiKey });
-  const allowedUrls = new Set(snippets.map((s) => s.url));
 
   const formattedSnippets = snippets
     .slice(0, 15)
@@ -144,28 +170,7 @@ export async function extractMicroSaaSIdeas(niche, snippets, options = {}) {
     throw error;
   }
 
-  const fallbackUrls = snippets.slice(0, 2).map((s) => s.url);
-  const ideas = parsed.slice(0, 5).map((item) => {
-    const validUrls = Array.isArray(item.sourceUrls)
-      ? item.sourceUrls.filter((url) => typeof url === 'string' && allowedUrls.has(url))
-      : [];
-
-    const score = Number(item.willingnessToPayScore);
-    const clampedScore = Number.isFinite(score)
-      ? Math.min(10, Math.max(1, Math.round(score)))
-      : 6;
-
-    return {
-      niche: niche.trim(),
-      problemSummary: String(item.problemSummary || '').trim(),
-      targetCustomer: String(item.targetCustomer || '').trim(),
-      proposedMicroSaaS: String(item.proposedMicroSaaS || '').trim(),
-      monetizationModel: String(item.monetizationModel || 'Subscription ($29/mo)').trim(),
-      willingnessToPayScore: clampedScore,
-      sourceUrls: validUrls.length > 0 ? [...new Set(validUrls)] : fallbackUrls,
-      isBookmarked: false,
-    };
-  });
+  const ideas = normalizeExtractedIdeas(parsed, niche, snippets, industry);
 
   const meta = response.usageMetadata || {};
   const promptTokens = Number(meta.promptTokenCount) || 0;

@@ -122,9 +122,13 @@ The Angular dev server binds `0.0.0.0:4300` and proxies `/api` directly to the b
    ```
    Express serves both the API and the built Angular app on `http://<YOUR_VM_IP>:5000`.
 
+### Optional Security Gate for Public VMs
+
+Set `APP_PASSCODE` in `backend/.env` to protect your `/api` endpoints, Auto-Radar controls, and vault behind a One UI passcode unlock screen. Leave it unset for open local development.
+
 ## 4. Automatic Pull, `npm install`, & Restart on Every GitHub Push
 
-Every push to `main` can automatically run `git pull`, `npm install` (backend + frontend), `npm run build`, and restart both `painpoint-backend` and `painpoint-frontend` via **PM2**.
+Every push to `main` can automatically run `git pull`, `npm install` (backend + frontend), `npm run build`, and restart `painpoint-backend` (which serves both `/api` and the built Angular frontend on port `5000`) via **PM2**.
 
 ### One-Time VM Setup (PM2)
 

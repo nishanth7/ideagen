@@ -3,10 +3,10 @@ import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular
 import { FormsModule } from '@angular/forms';
 import { IdeaCardComponent } from './components/idea-card/idea-card.component';
 import { IdeaSkeletonComponent } from './components/idea-skeleton/idea-skeleton.component';
-import { ServerStatusComponent } from './components/server-status/server-status.component';
 import { TavilyCardComponent } from './components/tavily-card/tavily-card.component';
 import {
   AiProviderChoice,
+  AutoRadarRunLog,
   AutoRadarStatus,
   DiscoveryModeChoice,
   Idea,
@@ -29,7 +29,6 @@ export type VaultTab = 'all' | 'starred' | 'tavily';
     FormsModule,
     IdeaCardComponent,
     IdeaSkeletonComponent,
-    ServerStatusComponent,
     TavilyCardComponent,
   ],
   templateUrl: './app.component.html',
@@ -47,9 +46,28 @@ export class AppComponent implements OnInit, OnDestroy {
     'Shopify Merchants',
   ];
 
+  // Auth gate state
+  readonly authChecking = signal(true);
+  readonly authRequired = signal(false);
+  readonly authenticated = signal(false);
+  readonly passcodeInput = signal('');
+  readonly authError = signal<string | null>(null);
+  readonly isUnlocking = signal(false);
+
+  // Research & Vault state
   readonly nicheQuery = signal('');
   readonly activeTab = signal<VaultTab>('all');
   readonly ideas = signal<Idea[]>([]);
+  readonly totalIdeasCount = signal(0);
+  readonly starredTotalCount = signal(0);
+  readonly ideasPage = signal(1);
+  readonly hasMoreIdeas = signal(false);
+  readonly isLoadingMore = signal(false);
+
+  readonly vaultSearch = signal('');
+  readonly vaultMinScore = signal(0);
+  readonly vaultSort = signal<'newest' | 'score'>('newest');
+
   readonly tavilyResults = signal<TavilyResult[]>([]);
   readonly isLoadingList = signal(false);
   readonly isScanning = signal(false);
@@ -65,9 +83,14 @@ export class AppComponent implements OnInit, OnDestroy {
   readonly autoRadar = signal<AutoRadarStatus | null>(null);
   readonly isTogglingAuto = signal(false);
   readonly newWatchlistNiche = signal('');
-  readonly showServerPanel = signal(this.readServerPanelPreference());
+
+  readonly showAutoHistory = signal(false);
+  readonly autoRadarHistory = signal<AutoRadarRunLog[]>([]);
+  readonly isLoadingHistory = signal(false);
+
   private providerManuallyPicked = false;
   private searchEngineManuallyPicked = false;
+  private vaultSearchDebounce: ReturnType<typeof setTimeout> | null = null;
 
   readonly searchEngineOptions: Array<{ id: SearchEngineChoice; label: string }> = [
     { id: 'free', label: 'Free Web (0 credits)' },
@@ -87,21 +110,26 @@ export class AppComponent implements OnInit, OnDestroy {
     { minutes: 1440, label: '24h' },
   ];
 
+  readonly scoreFilterOptions = [
+    { value: 0, label: 'All Scores' },
+    { value: 7, label: '7+ Score' },
+    { value: 8, label: '8+ Score' },
+    { value: 9, label: '9+ Score' },
+  ];
+
   private stopStreamFn: (() => void) | null = null;
   private autoPollTimer: ReturnType<typeof setInterval> | null = null;
   private lastKnownAutoRuns = 0;
   private wasAutoRunning = false;
 
-  readonly starredCount = computed(
-    () => this.ideas().filter((idea) => idea.isBookmarked).length
+  readonly starredCount = computed(() =>
+    Math.max(
+      this.starredTotalCount(),
+      this.ideas().filter((idea) => idea.isBookmarked).length
+    )
   );
 
-  readonly displayedIdeas = computed(() => {
-    const list = this.ideas();
-    return this.activeTab() === 'starred'
-      ? list.filter((idea) => idea.isBookmarked)
-      : list;
-  });
+  readonly displayedIdeas = computed(() => this.ideas());
 
   readonly tavilyAccountText = computed(() => {
     const acct = this.usageSummary()?.tavilyAccount;
@@ -118,50 +146,174 @@ export class AppComponent implements OnInit, OnDestroy {
   readonly skeletonSlots = [1, 2, 3];
 
   ngOnInit(): void {
-    this.loadIdeas();
-    this.loadTavilyResults();
-    this.loadUsage();
-    this.loadAutoRadar();
+    this.checkAuthAndBootstrap();
   }
 
   ngOnDestroy(): void {
     this.stopStreamFn?.();
     this.stopAutoPolling();
-  }
-
-  toggleServerPanel(): void {
-    const next = !this.showServerPanel();
-    this.showServerPanel.set(next);
-    try {
-      localStorage.setItem('painpoint-radar-server-panel', String(next));
-    } catch {
-      // Ignore storage failures
+    if (this.vaultSearchDebounce) {
+      clearTimeout(this.vaultSearchDebounce);
     }
   }
 
-  private readServerPanelPreference(): boolean {
-    try {
-      const saved = localStorage.getItem('painpoint-radar-server-panel');
-      return saved === null ? true : saved === 'true';
-    } catch {
-      return true;
-    }
+  checkAuthAndBootstrap(): void {
+    this.authChecking.set(true);
+    this.ideaService.getAuthStatus().subscribe({
+      next: (status) => {
+        this.authChecking.set(false);
+        this.authRequired.set(status.authRequired);
+        this.authenticated.set(status.authenticated);
+        if (status.authenticated) {
+          this.loadWorkspaceData();
+        }
+      },
+      error: () => {
+        this.authChecking.set(false);
+        this.authenticated.set(true);
+        this.loadWorkspaceData();
+      },
+    });
   }
 
-  loadIdeas(): void {
-    this.isLoadingList.set(true);
-    this.errorMessage.set(null);
+  onUnlockSubmit(): void {
+    const passcode = this.passcodeInput();
+    if (!passcode || this.isUnlocking()) return;
 
-    this.ideaService.getIdeas().subscribe({
-      next: ({ ideas }) => {
-        this.ideas.set(ideas);
-        this.isLoadingList.set(false);
+    this.isUnlocking.set(true);
+    this.authError.set(null);
+
+    this.ideaService.loginWithPasscode(passcode).subscribe({
+      next: (res) => {
+        this.isUnlocking.set(false);
+        if (res.token) {
+          this.ideaService.saveAuthToken(res.token);
+        }
+        this.passcodeInput.set('');
+        this.authenticated.set(true);
+        this.loadWorkspaceData();
       },
       error: (err) => {
-        this.isLoadingList.set(false);
+        this.isUnlocking.set(false);
+        this.authError.set(err?.error?.error || 'Invalid passcode.');
+      },
+    });
+  }
+
+  onLockApp(): void {
+    this.ideaService.saveAuthToken(null);
+    this.stopAutoPolling();
+    this.authenticated.set(false);
+    this.ideas.set([]);
+    this.tavilyResults.set([]);
+  }
+
+  private loadWorkspaceData(): void {
+    this.loadIdeas(true);
+    this.loadTavilyResults();
+    this.loadUsage();
+    this.loadAutoRadar();
+  }
+
+  loadIdeas(resetPage = true): void {
+    if (resetPage) {
+      this.isLoadingList.set(true);
+      this.ideasPage.set(1);
+    } else {
+      this.isLoadingMore.set(true);
+    }
+    this.errorMessage.set(null);
+
+    const pageToFetch = resetPage ? 1 : this.ideasPage() + 1;
+
+    this.ideaService
+      .getIdeas({
+        bookmarked: this.activeTab() === 'starred',
+        q: this.vaultSearch(),
+        minScore: this.vaultMinScore(),
+        sort: this.vaultSort(),
+        page: pageToFetch,
+        limit: 24,
+      })
+      .subscribe({
+        next: (res) => {
+          this.isLoadingList.set(false);
+          this.isLoadingMore.set(false);
+          this.ideasPage.set(res.page ?? pageToFetch);
+          this.hasMoreIdeas.set(Boolean(res.hasMore));
+          if (typeof res.total === 'number') {
+            this.totalIdeasCount.set(res.total);
+          } else {
+            this.totalIdeasCount.set(res.ideas.length);
+          }
+          if (typeof res.starredTotal === 'number') {
+            this.starredTotalCount.set(res.starredTotal);
+          }
+
+          if (resetPage) {
+            this.ideas.set(res.ideas);
+          } else {
+            this.ideas.update((current) => [...current, ...res.ideas]);
+          }
+        },
+        error: (err) => {
+          this.isLoadingList.set(false);
+          this.isLoadingMore.set(false);
+          if (err?.status === 401) {
+            this.onLockApp();
+            return;
+          }
+          this.errorMessage.set(
+            err?.error?.error ||
+              'Could not reach the PainPoint Radar backend API (/api). Make sure the backend server is running.'
+          );
+        },
+      });
+  }
+
+  onLoadMoreIdeas(): void {
+    if (!this.hasMoreIdeas() || this.isLoadingMore()) return;
+    this.loadIdeas(false);
+  }
+
+  onVaultSearchChange(query: string): void {
+    this.vaultSearch.set(query);
+    if (this.vaultSearchDebounce) {
+      clearTimeout(this.vaultSearchDebounce);
+    }
+    this.vaultSearchDebounce = setTimeout(() => {
+      if (this.activeTab() === 'tavily') {
+        this.loadTavilyResults();
+      } else {
+        this.loadIdeas(true);
+      }
+    }, 280);
+  }
+
+  onSelectMinScore(score: number): void {
+    this.vaultMinScore.set(score);
+    this.loadIdeas(true);
+  }
+
+  onSelectVaultSort(sort: 'newest' | 'score'): void {
+    this.vaultSort.set(sort);
+    this.loadIdeas(true);
+  }
+
+  onPurgeLowScore(): void {
+    this.errorMessage.set(null);
+    this.ideaService.deleteLowScoreIdeas(6).subscribe({
+      next: ({ deletedCount }) => {
+        this.statusMessage.set(
+          deletedCount > 0
+            ? `Cleaned up ${deletedCount} unstarred low-score ideas (score ≤ 6).`
+            : 'No unstarred low-score ideas (score ≤ 6) to clean up.'
+        );
+        this.loadIdeas(true);
+      },
+      error: (err) => {
         this.errorMessage.set(
-          err?.error?.error ||
-            'Could not reach the PainPoint Radar backend API (/api). Make sure the backend server is running.'
+          err?.error?.error || 'Failed to clean up low-score ideas.'
         );
       },
     });
@@ -200,12 +352,12 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   loadTavilyResults(): void {
-    this.ideaService.getTavilyResults().subscribe({
+    this.ideaService.getTavilyResults(undefined, this.vaultSearch()).subscribe({
       next: ({ results }) => {
         this.tavilyResults.set(results);
       },
       error: () => {
-        // Keep silent if backend is unreachable (loadIdeas already shows connectivity error)
+        // Keep silent if backend is unreachable
       },
     });
   }
@@ -224,7 +376,7 @@ export class AppComponent implements OnInit, OnDestroy {
       error: (err) => {
         this.setBusy(id, false);
         this.errorMessage.set(
-          err?.error?.error || 'Failed to delete Tavily result.'
+          err?.error?.error || 'Failed to delete search result.'
         );
       },
     });
@@ -249,6 +401,27 @@ export class AppComponent implements OnInit, OnDestroy {
       },
       error: () => {
         // Keep silent if backend is unreachable
+      },
+    });
+  }
+
+  onToggleAutoHistory(): void {
+    const next = !this.showAutoHistory();
+    this.showAutoHistory.set(next);
+    if (next) {
+      this.loadAutoRadarHistory();
+    }
+  }
+
+  loadAutoRadarHistory(): void {
+    this.isLoadingHistory.set(true);
+    this.ideaService.getAutoRadarHistory(15).subscribe({
+      next: ({ history }) => {
+        this.autoRadarHistory.set(history);
+        this.isLoadingHistory.set(false);
+      },
+      error: () => {
+        this.isLoadingHistory.set(false);
       },
     });
   }
@@ -398,7 +571,13 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   setTab(tab: VaultTab): void {
+    if (this.activeTab() === tab) return;
     this.activeTab.set(tab);
+    if (tab === 'tavily') {
+      this.loadTavilyResults();
+    } else {
+      this.loadIdeas(true);
+    }
   }
 
   onToggleBookmark(id: string): void {
@@ -407,8 +586,16 @@ export class AppComponent implements OnInit, OnDestroy {
 
     this.ideaService.toggleBookmark(id).subscribe({
       next: ({ idea: updated }) => {
-        this.ideas.update((current) =>
-          current.map((item) => (item._id === updated._id ? updated : item))
+        this.ideas.update((current) => {
+          const mapped = current.map((item) =>
+            item._id === updated._id ? updated : item
+          );
+          return this.activeTab() === 'starred'
+            ? mapped.filter((item) => item.isBookmarked)
+            : mapped;
+        });
+        this.starredTotalCount.update((c) =>
+          updated.isBookmarked ? c + 1 : Math.max(0, c - 1)
         );
         this.setBusy(id, false);
       },
@@ -425,11 +612,16 @@ export class AppComponent implements OnInit, OnDestroy {
     this.setBusy(id, true);
     this.errorMessage.set(null);
 
+    const existing = this.ideas().find((i) => i._id === id);
     this.ideaService.deleteIdea(id).subscribe({
       next: ({ deletedId }) => {
         this.ideas.update((current) =>
           current.filter((item) => item._id !== deletedId)
         );
+        this.totalIdeasCount.update((c) => Math.max(0, c - 1));
+        if (existing?.isBookmarked) {
+          this.starredTotalCount.update((c) => Math.max(0, c - 1));
+        }
         this.setBusy(id, false);
       },
       error: (err) => {
@@ -483,6 +675,7 @@ export class AppComponent implements OnInit, OnDestroy {
         onComplete: (res) => {
           this.stopStreamFn = null;
           this.ideas.update((current) => [...res.ideas, ...current]);
+          this.totalIdeasCount.update((c) => c + res.ideas.length);
           this.isScanning.set(false);
           this.scanProgress.set(null);
 
@@ -501,7 +694,7 @@ export class AppComponent implements OnInit, OnDestroy {
               ? ' via Antigravity CLI'
               : '';
           this.statusMessage.set(
-            `Found ${res.ideas.length} Micro-SaaS opportunities from ${res.snippetsAnalyzed} live pain-point threads for "${res.niche}"${viaNote}.`
+            `Found ${res.ideas.length} unique Micro-SaaS opportunities from ${res.snippetsAnalyzed} live threads for "${res.niche}"${viaNote}.`
           );
         },
         onError: (message) => {
@@ -544,9 +737,12 @@ export class AppComponent implements OnInit, OnDestroy {
     this.wasAutoRunning = status.isRunningNow;
 
     if (finishedRun) {
-      this.loadIdeas();
+      this.loadIdeas(true);
       this.loadTavilyResults();
       this.loadUsage();
+      if (this.showAutoHistory()) {
+        this.loadAutoRadarHistory();
+      }
     }
 
     if (status.enabled || status.isRunningNow) {

@@ -2,11 +2,20 @@
   <!-- Viewing Area: Top ~35% of viewport -->
   <header class="viewing-area">
     <div class="top-utility-bar">
-      <app-server-status
-        mode="pill"
-        [expanded]="showServerPanel()"
-        (toggleExpand)="toggleServerPanel()"
-      />
+      @if (authRequired() && authenticated()) {
+        <button
+          type="button"
+          class="theme-toggle-pill lock-pill"
+          (click)="onLockApp()"
+          aria-label="Lock PainPoint Radar"
+        >
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <rect x="5" y="11" width="14" height="10" rx="3" stroke="currentColor" stroke-width="1.8" />
+            <path d="M8 11V7a4 4 0 1 1 8 0v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+          </svg>
+          <span>Lock</span>
+        </button>
+      }
 
       <button
         type="button"
@@ -46,554 +55,694 @@
     </div>
   </header>
 
-  <!-- Interaction Area: Bottom ~65% of viewport -->
-  <main class="interaction-area">
-    @if (showServerPanel()) {
-      <app-server-status
-        mode="panel"
-        [expanded]="showServerPanel()"
-        (toggleExpand)="toggleServerPanel()"
-      />
-    }
+  @if (authChecking()) {
+    <main class="interaction-area">
+      <div class="empty-state-card">
+        <h3>Checking access...</h3>
+      </div>
+    </main>
+  } @else if (authRequired() && !authenticated()) {
+    <main class="interaction-area">
+      <section class="lock-card" aria-label="Passcode authentication">
+        <h2>PainPoint Radar Locked</h2>
+        <p>Enter your <code>APP_PASSCODE</code> to access the vault, run market scans, and manage Auto-Radar.</p>
 
-    <section class="control-panel" aria-label="Market research controls">
-      <form class="search-pill-form" (ngSubmit)="onScanSubmit()">
-        <div class="search-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none">
-            <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2" />
-            <path
-              d="M20 20l-3.5-3.5"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-            />
-          </svg>
-        </div>
-
-        <input
-          type="text"
-          class="search-input"
-          name="nicheQuery"
-          [ngModel]="nicheQuery()"
-          (ngModelChange)="nicheQuery.set($event)"
-          placeholder="Enter a niche (e.g., Embedded / IoT, Indian SMBs, Dental Clinics)..."
-          [disabled]="isScanning()"
-          autocomplete="off"
-          aria-label="Target niche"
-        />
-
-        @if (isScanning()) {
-          <button
-            type="button"
-            class="stop-btn"
-            (click)="onStopScan()"
-            aria-label="Stop current market scan"
-          >
-            <span class="stop-square" aria-hidden="true"></span>
-            <span>Stop Scan</span>
-          </button>
-        } @else {
+        <form class="lock-form" (ngSubmit)="onUnlockSubmit()">
+          <input
+            type="password"
+            class="search-input lock-input"
+            name="passcodeInput"
+            [ngModel]="passcodeInput()"
+            (ngModelChange)="passcodeInput.set($event)"
+            placeholder="Enter passcode..."
+            autocomplete="current-password"
+            aria-label="Application passcode"
+          />
           <button
             type="submit"
             class="scan-btn"
-            [disabled]="!nicheQuery().trim()"
+            [disabled]="isUnlocking() || !passcodeInput()"
           >
-            <span>Scan Market</span>
+            {{ isUnlocking() ? 'Unlocking...' : 'Unlock' }}
           </button>
+        </form>
+
+        @if (authError()) {
+          <p class="auto-radar-error">{{ authError() }}</p>
         }
-      </form>
-
-      <div class="chips-row" role="group" aria-label="Quick-start niches">
-        <span class="chips-label">Quick niches:</span>
-        @for (chip of quickNiches; track chip) {
-          <button
-            type="button"
-            class="niche-chip"
-            [class.active]="nicheQuery().trim().toLowerCase() === chip.toLowerCase()"
-            [disabled]="isScanning()"
-            (click)="onSelectQuickNiche(chip)"
-          >
-            {{ chip }}
-          </button>
-        }
-      </div>
-
-      <div class="provider-row" role="group" aria-label="Search source">
-        <span class="chips-label">Search source:</span>
-        <div class="provider-pills">
-          @for (opt of searchEngineOptions; track opt.id) {
-            <button
-              type="button"
-              class="provider-pill"
-              [class.active]="selectedSearchEngine() === opt.id"
-              [disabled]="isScanning()"
-              (click)="onSelectSearchEngine(opt.id)"
-            >
-              @if (opt.id === 'free') {
-                <span class="provider-status-dot ready" aria-hidden="true"></span>
-              }
-              <span>{{ opt.label }}</span>
-            </button>
-          }
-        </div>
-        <span class="provider-hint">
-          @if (selectedSearchEngine() === 'free') {
-            Reddit (PullPush) · Hacker News · GitHub Issues · StackExchange — <strong>0 credits</strong>
-          } @else {
-            Uses Tavily Search API credits
-          }
-        </span>
-      </div>
-
-      <div class="provider-row" role="group" aria-label="AI synthesis provider">
-        <span class="chips-label">AI provider:</span>
-        <div class="provider-pills">
-          @for (opt of providerOptions; track opt.id) {
-            <button
-              type="button"
-              class="provider-pill"
-              [class.active]="selectedProvider() === opt.id"
-              [disabled]="isScanning()"
-              (click)="onSelectProvider(opt.id)"
-            >
-              <span>{{ opt.label }}</span>
-              @if (opt.id === 'antigravity-cli') {
-                <span
-                  class="provider-status-dot"
-                  [class.ready]="usageSummary()?.providers?.antigravityCli?.available"
-                  [title]="
-                    usageSummary()?.providers?.antigravityCli?.available
-                      ? 'agy CLI detected'
-                      : 'agy CLI not detected on PATH'
-                  "
-                ></span>
-              }
-            </button>
-          }
-        </div>
-        @if (
-          selectedProvider() === 'antigravity-cli' &&
-          usageSummary()?.providers &&
-          !usageSummary()?.providers?.antigravityCli?.available
-        ) {
-          <span class="provider-hint">
-            <code>agy</code> not found on PATH — install in PowerShell with
-            <code>irm https://antigravity.google/cli/install.ps1 | iex</code>
-          </span>
-        }
-      </div>
-
-      <div class="auto-radar-panel" [class.enabled]="autoRadar()?.enabled">
-        <div class="auto-radar-header">
-          <div class="auto-radar-info">
-            <div class="auto-radar-title-row">
-              <span class="auto-radar-title">Auto-Radar Mode</span>
-              @if (autoRadar()?.isRunningNow) {
-                <span class="auto-status-badge running">
-                  <span class="live-dot small" aria-hidden="true"></span>
-                  Scanning "{{ autoRadar()?.currentRunningNiche }}"...
-                </span>
-              } @else if (autoRadar()?.enabled) {
-                <span class="auto-status-badge active">
-                  Active · Next: "{{ autoRadar()?.nextNiche }}"
-                </span>
-              } @else {
-                <span class="auto-status-badge">Off</span>
-              }
-            </div>
-            <p class="auto-radar-sub">
-              @if (autoRadar()?.enabled) {
-                {{ autoRadar()?.lastStatus }}
-                @if (autoRadar()?.nextRunAt && !autoRadar()?.isRunningNow) {
-                  <span> · Next run {{ autoRadar()?.nextRunAt | date: 'shortTime' }}</span>
-                }
-                @if (autoRadar()?.runsCompleted) {
-                  <span> · {{ autoRadar()?.runsCompleted }} auto-scans completed</span>
-                }
-              } @else {
-                Flip the switch for AI-driven trend discovery &amp; automatic Idea Vault updates (0 Tavily credits).
-              }
-            </p>
-            @if (autoRadar()?.enabled && autoRadar()?.lastAiRationale) {
-              <p class="auto-radar-rationale">
-                @if (autoRadar()?.lastIndustry) {
-                  <strong>{{ autoRadar()?.lastIndustry }}:</strong>
-                } @else {
-                  <strong>AI Insight:</strong>
-                }
-                {{ autoRadar()?.lastAiRationale }}
-              </p>
-            }
-            @if (autoRadar()?.lastError) {
-              <p class="auto-radar-error">Last auto-run: {{ autoRadar()?.lastError }}</p>
-            }
+      </section>
+    </main>
+  } @else {
+    <!-- Interaction Area: Bottom ~65% of viewport -->
+    <main class="interaction-area">
+      <section class="control-panel" aria-label="Market research controls">
+        <form class="search-pill-form" (ngSubmit)="onScanSubmit()">
+          <div class="search-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none">
+              <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2" />
+              <path
+                d="M20 20l-3.5-3.5"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+              />
+            </svg>
           </div>
 
-          <div class="auto-radar-actions">
-            @if (autoRadar()?.enabled && !autoRadar()?.isRunningNow) {
+          <input
+            type="text"
+            class="search-input"
+            name="nicheQuery"
+            [ngModel]="nicheQuery()"
+            (ngModelChange)="nicheQuery.set($event)"
+            placeholder="Enter a niche (e.g., Embedded / IoT, Indian SMBs, Dental Clinics)..."
+            [disabled]="isScanning()"
+            autocomplete="off"
+            aria-label="Target niche"
+          />
+
+          @if (isScanning()) {
+            <button
+              type="button"
+              class="stop-btn"
+              (click)="onStopScan()"
+              aria-label="Stop current market scan"
+            >
+              <span class="stop-square" aria-hidden="true"></span>
+              <span>Stop Scan</span>
+            </button>
+          } @else {
+            <button
+              type="submit"
+              class="scan-btn"
+              [disabled]="!nicheQuery().trim()"
+            >
+              <span>Scan Market</span>
+            </button>
+          }
+        </form>
+
+        <div class="chips-row" role="group" aria-label="Quick-start niches">
+          <span class="chips-label">Quick niches:</span>
+          @for (chip of quickNiches; track chip) {
+            <button
+              type="button"
+              class="niche-chip"
+              [class.active]="nicheQuery().trim().toLowerCase() === chip.toLowerCase()"
+              [disabled]="isScanning()"
+              (click)="onSelectQuickNiche(chip)"
+            >
+              {{ chip }}
+            </button>
+          }
+        </div>
+
+        <div class="provider-row" role="group" aria-label="Search source">
+          <span class="chips-label">Search source:</span>
+          <div class="provider-pills">
+            @for (opt of searchEngineOptions; track opt.id) {
               <button
                 type="button"
-                class="run-now-btn"
-                (click)="onRunAutoRadarNow()"
+                class="provider-pill"
+                [class.active]="selectedSearchEngine() === opt.id"
+                [disabled]="isScanning()"
+                (click)="onSelectSearchEngine(opt.id)"
               >
-                Run Next Now
+                @if (opt.id === 'free') {
+                  <span class="provider-status-dot ready" aria-hidden="true"></span>
+                }
+                <span>{{ opt.label }}</span>
               </button>
             }
-
-            <button
-              type="button"
-              role="switch"
-              class="oneui-switch"
-              [class.on]="autoRadar()?.enabled"
-              [attr.aria-checked]="autoRadar()?.enabled ?? false"
-              [disabled]="isTogglingAuto()"
-              (click)="onToggleAutoRadar()"
-              aria-label="Toggle Auto-Radar Mode"
-            >
-              <span class="switch-thumb"></span>
-            </button>
           </div>
+          <span class="provider-hint">
+            @if (selectedSearchEngine() === 'free') {
+              Reddit · Hacker News · GitHub · App Store 1–3★ · WordPress — <strong>0 credits</strong>
+            } @else {
+              Uses Tavily Search API credits
+            }
+          </span>
         </div>
 
-        @if (autoRadar()?.enabled) {
-          <div class="auto-radar-controls">
-            <div class="auto-control-group">
-              <span class="chips-label">Discovery:</span>
-              <div class="interval-pills">
-                <button
-                  type="button"
-                  class="interval-pill"
-                  [class.active]="autoRadar()?.discoveryMode !== 'watchlist'"
-                  (click)="onSelectDiscoveryMode('ai-dynamic')"
-                >
-                  AI Dynamic (Live Trends)
-                </button>
-                <button
-                  type="button"
-                  class="interval-pill"
-                  [class.active]="autoRadar()?.discoveryMode === 'watchlist'"
-                  (click)="onSelectDiscoveryMode('watchlist')"
-                >
-                  Custom Watchlist
-                </button>
+        <div class="provider-row" role="group" aria-label="AI synthesis provider">
+          <span class="chips-label">AI provider:</span>
+          <div class="provider-pills">
+            @for (opt of providerOptions; track opt.id) {
+              <button
+                type="button"
+                class="provider-pill"
+                [class.active]="selectedProvider() === opt.id"
+                [disabled]="isScanning()"
+                (click)="onSelectProvider(opt.id)"
+              >
+                <span>{{ opt.label }}</span>
+                @if (opt.id === 'antigravity-cli') {
+                  <span
+                    class="provider-status-dot"
+                    [class.ready]="usageSummary()?.providers?.antigravityCli?.available"
+                    [title]="
+                      usageSummary()?.providers?.antigravityCli?.available
+                        ? 'agy CLI detected'
+                        : 'agy CLI not detected on PATH'
+                    "
+                  ></span>
+                }
+              </button>
+            }
+          </div>
+          @if (
+            selectedProvider() === 'antigravity-cli' &&
+            usageSummary()?.providers &&
+            !usageSummary()?.providers?.antigravityCli?.available
+          ) {
+            <span class="provider-hint">
+              <code>agy</code> not found on PATH — install in PowerShell with
+              <code>irm https://antigravity.google/cli/install.ps1 | iex</code>
+            </span>
+          }
+        </div>
+
+        <div class="auto-radar-panel" [class.enabled]="autoRadar()?.enabled">
+          <div class="auto-radar-header">
+            <div class="auto-radar-info">
+              <div class="auto-radar-title-row">
+                <span class="auto-radar-title">Auto-Radar Mode</span>
+                @if (autoRadar()?.isRunningNow) {
+                  <span class="auto-status-badge running">
+                    <span class="live-dot small" aria-hidden="true"></span>
+                    Scanning "{{ autoRadar()?.currentRunningNiche }}"...
+                  </span>
+                } @else if (autoRadar()?.enabled) {
+                  <span class="auto-status-badge active">
+                    Active · Next: "{{ autoRadar()?.nextNiche }}"
+                  </span>
+                } @else {
+                  <span class="auto-status-badge">Off</span>
+                }
               </div>
+              <p class="auto-radar-sub">
+                @if (autoRadar()?.enabled) {
+                  {{ autoRadar()?.lastStatus }}
+                  @if (autoRadar()?.nextRunAt && !autoRadar()?.isRunningNow) {
+                    <span> · Next run {{ autoRadar()?.nextRunAt | date: 'shortTime' }}</span>
+                  }
+                  @if (autoRadar()?.runsCompleted) {
+                    <span> · {{ autoRadar()?.runsCompleted }} auto-scans completed</span>
+                  }
+                } @else {
+                  Flip the switch for AI-driven multi-industry discovery &amp; App Store/Reddit mining (0 Tavily credits).
+                }
+              </p>
+              @if (autoRadar()?.enabled && autoRadar()?.lastAiRationale) {
+                <p class="auto-radar-rationale">
+                  @if (autoRadar()?.lastIndustry) {
+                    <strong>{{ autoRadar()?.lastIndustry }}:</strong>
+                  } @else {
+                    <strong>AI Insight:</strong>
+                  }
+                  {{ autoRadar()?.lastAiRationale }}
+                </p>
+              }
+              @if (autoRadar()?.lastError) {
+                <p class="auto-radar-error">Last auto-run: {{ autoRadar()?.lastError }}</p>
+              }
             </div>
 
-            <div class="auto-control-group">
-              <span class="chips-label">Schedule:</span>
-              <div class="interval-pills">
-                @for (opt of intervalOptions; track opt.minutes) {
+            <div class="auto-radar-actions">
+              <button
+                type="button"
+                class="history-pill-btn"
+                (click)="onToggleAutoHistory()"
+              >
+                {{ showAutoHistory() ? 'Hide History' : 'Run History' }}
+              </button>
+
+              @if (autoRadar()?.enabled && !autoRadar()?.isRunningNow) {
+                <button
+                  type="button"
+                  class="run-now-btn"
+                  (click)="onRunAutoRadarNow()"
+                >
+                  Run Next Now
+                </button>
+              }
+
+              <button
+                type="button"
+                role="switch"
+                class="oneui-switch"
+                [class.on]="autoRadar()?.enabled"
+                [attr.aria-checked]="autoRadar()?.enabled ?? false"
+                [disabled]="isTogglingAuto()"
+                (click)="onToggleAutoRadar()"
+                aria-label="Toggle Auto-Radar Mode"
+              >
+                <span class="switch-thumb"></span>
+              </button>
+            </div>
+          </div>
+
+          @if (autoRadar()?.enabled) {
+            <div class="auto-radar-controls">
+              <div class="auto-control-group">
+                <span class="chips-label">Discovery:</span>
+                <div class="interval-pills">
                   <button
                     type="button"
                     class="interval-pill"
-                    [class.active]="autoRadar()?.intervalMinutes === opt.minutes"
-                    (click)="onSelectInterval(opt.minutes)"
+                    [class.active]="autoRadar()?.discoveryMode !== 'watchlist'"
+                    (click)="onSelectDiscoveryMode('ai-dynamic')"
+                  >
+                    AI Dynamic (Live Trends)
+                  </button>
+                  <button
+                    type="button"
+                    class="interval-pill"
+                    [class.active]="autoRadar()?.discoveryMode === 'watchlist'"
+                    (click)="onSelectDiscoveryMode('watchlist')"
+                  >
+                    Custom Watchlist
+                  </button>
+                </div>
+              </div>
+
+              <div class="auto-control-group">
+                <span class="chips-label">Schedule:</span>
+                <div class="interval-pills">
+                  @for (opt of intervalOptions; track opt.minutes) {
+                    <button
+                      type="button"
+                      class="interval-pill"
+                      [class.active]="autoRadar()?.intervalMinutes === opt.minutes"
+                      (click)="onSelectInterval(opt.minutes)"
+                    >
+                      {{ opt.label }}
+                    </button>
+                  }
+                </div>
+              </div>
+
+              @if (autoRadar()?.discoveryMode === 'watchlist') {
+                <div class="auto-control-group watchlist-group">
+                  <span class="chips-label">Watchlist:</span>
+                  <div class="watchlist-chips">
+                    @for (niche of autoRadar()?.niches ?? []; track niche) {
+                      <span
+                        class="watchlist-chip"
+                        [class.next-up]="autoRadar()?.nextNiche === niche"
+                      >
+                        <span>{{ niche }}</span>
+                        @if ((autoRadar()?.niches?.length ?? 0) > 1) {
+                          <button
+                            type="button"
+                            class="chip-remove-btn"
+                            (click)="onRemoveWatchlistNiche(niche)"
+                            [attr.aria-label]="'Remove ' + niche"
+                            title="Remove from watchlist"
+                          >
+                            &times;
+                          </button>
+                        }
+                      </span>
+                    }
+
+                    <form class="add-niche-form" (ngSubmit)="onAddWatchlistNiche()">
+                      <input
+                        type="text"
+                        class="add-niche-input"
+                        name="newWatchlistNiche"
+                        [ngModel]="newWatchlistNiche()"
+                        (ngModelChange)="newWatchlistNiche.set($event)"
+                        placeholder="Add niche..."
+                        autocomplete="off"
+                        aria-label="Add niche to Auto-Radar watchlist"
+                      />
+                      <button
+                        type="submit"
+                        class="add-niche-btn"
+                        [disabled]="newWatchlistNiche().trim().length < 2"
+                      >
+                        + Add
+                      </button>
+                    </form>
+                  </div>
+                </div>
+              } @else if ((autoRadar()?.recentAutoNiches?.length ?? 0) > 0) {
+                <div class="auto-control-group watchlist-group">
+                  <span class="chips-label">AI-Discovered:</span>
+                  <div class="watchlist-chips">
+                    @for (niche of (autoRadar()?.recentAutoNiches ?? []).slice(0, 8); track niche) {
+                      <span class="watchlist-chip" [class.next-up]="autoRadar()?.lastNiche === niche">
+                        {{ niche }}
+                      </span>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          }
+
+          @if (showAutoHistory()) {
+            <div class="history-drawer">
+              @if (isLoadingHistory()) {
+                <p class="auto-radar-sub">Loading recent Auto-Radar runs...</p>
+              } @else if (autoRadarHistory().length === 0) {
+                <p class="auto-radar-sub">No Auto-Radar runs recorded yet.</p>
+              } @else {
+                @for (log of autoRadarHistory(); track log._id) {
+                  <div class="history-row">
+                    <div class="history-main">
+                      <span class="history-status" [ngClass]="'status-' + log.status">{{ log.status }}</span>
+                      <strong>{{ log.industry || 'Watchlist' }}</strong>
+                      @if (log.niche) {
+                        <span>· {{ log.niche }}</span>
+                      }
+                    </div>
+                    <div class="history-meta">
+                      <span>{{ log.ideasSaved }} saved</span>
+                      @if (log.duplicatesFiltered) {
+                        <span>· {{ log.duplicatesFiltered }} deduped</span>
+                      }
+                      <span>· {{ log.snippetsFound }} threads</span>
+                      <span>· {{ log.createdAt | date: 'short' }}</span>
+                    </div>
+                  </div>
+                }
+              }
+            </div>
+          }
+        </div>
+
+        <div class="toolbar-row">
+          <div class="filter-tabs" role="tablist" aria-label="Idea vault views">
+            <button
+              type="button"
+              role="tab"
+              class="tab-pill"
+              [class.active]="activeTab() === 'all'"
+              [attr.aria-selected]="activeTab() === 'all'"
+              (click)="setTab('all')"
+            >
+              <span>All Discovered Ideas</span>
+              <span class="tab-count">{{ activeTab() === 'all' ? totalIdeasCount() : ideas().length }}</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              class="tab-pill"
+              [class.active]="activeTab() === 'starred'"
+              [attr.aria-selected]="activeTab() === 'starred'"
+              (click)="setTab('starred')"
+            >
+              <span>Starred Vault</span>
+              <span class="tab-count">{{ starredCount() }}</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              class="tab-pill"
+              [class.active]="activeTab() === 'tavily'"
+              [attr.aria-selected]="activeTab() === 'tavily'"
+              (click)="setTab('tavily')"
+            >
+              <span>Search Results</span>
+              <span class="tab-count">{{ tavilyResults().length }}</span>
+            </button>
+          </div>
+
+          <div class="usage-hud" aria-label="API credits and token usage">
+            <div class="usage-pill" title="Credits used by Tavily Search API">
+              <span class="usage-label">Tavily Credits</span>
+              <strong class="usage-value">
+                {{ usageSummary()?.tracked?.tavilyCreditsTotal ?? 0 }} used
+              </strong>
+              @if (lastScanUsage(); as last) {
+                <span class="usage-delta">+{{ last.tavilyCredits }}</span>
+              }
+              @if (tavilyAccountText(); as acctText) {
+                <span class="usage-sub">({{ acctText }})</span>
+              }
+            </div>
+
+            <div
+              class="usage-pill"
+              title="Gemini bills by tokens rather than credits"
+            >
+              <span class="usage-label">AI Usage</span>
+              <strong class="usage-value">
+                {{ (usageSummary()?.tracked?.geminiTotalTokensTotal ?? 0) | number }} tokens
+              </strong>
+              @if (lastScanUsage(); as last) {
+                <span class="usage-delta">+{{ last.gemini.totalTokens | number }}</span>
+                <span class="usage-sub">
+                  ({{ last.gemini.promptTokens | number }} in / {{ last.gemini.outputTokens | number }} out)
+                </span>
+              }
+            </div>
+          </div>
+        </div>
+
+        <div class="vault-filter-bar">
+          <input
+            type="search"
+            class="vault-search-input"
+            [ngModel]="vaultSearch()"
+            (ngModelChange)="onVaultSearchChange($event)"
+            placeholder="Filter vault by keyword, industry, customer, or tool..."
+            aria-label="Filter saved ideas or search results"
+          />
+
+          @if (activeTab() !== 'tavily') {
+            <div class="vault-filter-controls">
+              <div class="interval-pills">
+                @for (opt of scoreFilterOptions; track opt.value) {
+                  <button
+                    type="button"
+                    class="interval-pill"
+                    [class.active]="vaultMinScore() === opt.value"
+                    (click)="onSelectMinScore(opt.value)"
                   >
                     {{ opt.label }}
                   </button>
                 }
               </div>
+
+              <div class="interval-pills">
+                <button
+                  type="button"
+                  class="interval-pill"
+                  [class.active]="vaultSort() === 'newest'"
+                  (click)="onSelectVaultSort('newest')"
+                >
+                  Newest
+                </button>
+                <button
+                  type="button"
+                  class="interval-pill"
+                  [class.active]="vaultSort() === 'score'"
+                  (click)="onSelectVaultSort('score')"
+                >
+                  Top Score
+                </button>
+              </div>
+
+              @if (activeTab() === 'all') {
+                <button
+                  type="button"
+                  class="purge-btn"
+                  (click)="onPurgeLowScore()"
+                  title="Delete unstarred ideas with WTP score 6 or lower"
+                >
+                  Purge ≤ 6
+                </button>
+              }
             </div>
-
-            @if (autoRadar()?.discoveryMode === 'watchlist') {
-              <div class="auto-control-group watchlist-group">
-                <span class="chips-label">Watchlist:</span>
-                <div class="watchlist-chips">
-                  @for (niche of autoRadar()?.niches ?? []; track niche) {
-                    <span
-                      class="watchlist-chip"
-                      [class.next-up]="autoRadar()?.nextNiche === niche"
-                    >
-                      <span>{{ niche }}</span>
-                      @if ((autoRadar()?.niches?.length ?? 0) > 1) {
-                        <button
-                          type="button"
-                          class="chip-remove-btn"
-                          (click)="onRemoveWatchlistNiche(niche)"
-                          [attr.aria-label]="'Remove ' + niche"
-                          title="Remove from watchlist"
-                        >
-                          &times;
-                        </button>
-                      }
-                    </span>
-                  }
-
-                  <form class="add-niche-form" (ngSubmit)="onAddWatchlistNiche()">
-                    <input
-                      type="text"
-                      class="add-niche-input"
-                      name="newWatchlistNiche"
-                      [ngModel]="newWatchlistNiche()"
-                      (ngModelChange)="newWatchlistNiche.set($event)"
-                      placeholder="Add niche..."
-                      autocomplete="off"
-                      aria-label="Add niche to Auto-Radar watchlist"
-                    />
-                    <button
-                      type="submit"
-                      class="add-niche-btn"
-                      [disabled]="newWatchlistNiche().trim().length < 2"
-                    >
-                      + Add
-                    </button>
-                  </form>
-                </div>
-              </div>
-            } @else if ((autoRadar()?.recentAutoNiches?.length ?? 0) > 0) {
-              <div class="auto-control-group watchlist-group">
-                <span class="chips-label">AI-Discovered:</span>
-                <div class="watchlist-chips">
-                  @for (niche of (autoRadar()?.recentAutoNiches ?? []).slice(0, 8); track niche) {
-                    <span class="watchlist-chip" [class.next-up]="autoRadar()?.lastNiche === niche">
-                      {{ niche }}
-                    </span>
-                  }
-                </div>
-              </div>
-            }
-          </div>
-        }
-      </div>
-
-      <div class="toolbar-row">
-        <div class="filter-tabs" role="tablist" aria-label="Idea vault views">
-          <button
-            type="button"
-            role="tab"
-            class="tab-pill"
-            [class.active]="activeTab() === 'all'"
-            [attr.aria-selected]="activeTab() === 'all'"
-            (click)="setTab('all')"
-          >
-            <span>All Discovered Ideas</span>
-            <span class="tab-count">{{ ideas().length }}</span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            class="tab-pill"
-            [class.active]="activeTab() === 'starred'"
-            [attr.aria-selected]="activeTab() === 'starred'"
-            (click)="setTab('starred')"
-          >
-            <span>Starred Vault</span>
-            <span class="tab-count">{{ starredCount() }}</span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            class="tab-pill"
-            [class.active]="activeTab() === 'tavily'"
-            [attr.aria-selected]="activeTab() === 'tavily'"
-            (click)="setTab('tavily')"
-          >
-            <span>Tavily Results</span>
-            <span class="tab-count">{{ tavilyResults().length }}</span>
-          </button>
+          }
         </div>
+      </section>
 
-        <div class="usage-hud" aria-label="API credits and token usage">
-          <div class="usage-pill" title="Credits used by Tavily Search API">
-            <span class="usage-label">Tavily Credits</span>
-            <strong class="usage-value">
-              {{ usageSummary()?.tracked?.tavilyCreditsTotal ?? 0 }} used
-            </strong>
-            @if (lastScanUsage(); as last) {
-              <span class="usage-delta">+{{ last.tavilyCredits }}</span>
-            }
-            @if (tavilyAccountText(); as acctText) {
-              <span class="usage-sub">({{ acctText }})</span>
-            }
+      @if (isScanning() && scanProgress(); as progress) {
+        <section class="progress-card" aria-live="polite" aria-label="Live scan progress">
+          <div class="progress-header">
+            <div class="progress-title-group">
+              <span class="live-dot" aria-hidden="true"></span>
+              <strong class="progress-title">{{ progress.message }}</strong>
+            </div>
+            <div class="progress-right">
+              <span class="progress-percent">{{ progress.percent }}%</span>
+              <button type="button" class="mini-stop-btn" (click)="onStopScan()">
+                Stop
+              </button>
+            </div>
           </div>
 
           <div
-            class="usage-pill"
-            title="Gemini bills by tokens rather than credits"
+            class="progress-track"
+            role="progressbar"
+            [attr.aria-valuenow]="progress.percent"
+            aria-valuemin="0"
+            aria-valuemax="100"
           >
-            <span class="usage-label">Gemini Usage</span>
-            <strong class="usage-value">
-              {{ (usageSummary()?.tracked?.geminiTotalTokensTotal ?? 0) | number }} tokens
-            </strong>
-            @if (lastScanUsage(); as last) {
-              <span class="usage-delta">+{{ last.gemini.totalTokens | number }}</span>
-              <span class="usage-sub">
-                ({{ last.gemini.promptTokens | number }} in / {{ last.gemini.outputTokens | number }} out)
+            <div class="progress-fill" [style.width.%]="progress.percent"></div>
+          </div>
+
+          <div class="progress-meta-row">
+            <div class="stage-pills">
+              <span
+                class="stage-pill"
+                [class.active]="isStageActive('searching')"
+                [class.done]="isStageDone('searching')"
+              >
+                {{ selectedSearchEngine() === 'tavily' ? '1. Tavily Search' : '1. Free Web + Reviews' }}
               </span>
-            }
-          </div>
-        </div>
-      </div>
-    </section>
+              <span
+                class="stage-pill"
+                [class.active]="isStageActive('analyzing')"
+                [class.done]="isStageDone('analyzing')"
+              >
+                2. AI Synthesis
+              </span>
+              <span
+                class="stage-pill"
+                [class.active]="isStageActive('saving')"
+                [class.done]="isStageDone('saving')"
+              >
+                3. Save Vault
+              </span>
+            </div>
 
-    @if (isScanning() && scanProgress(); as progress) {
-      <section class="progress-card" aria-live="polite" aria-label="Live scan progress">
-        <div class="progress-header">
-          <div class="progress-title-group">
-            <span class="live-dot" aria-hidden="true"></span>
-            <strong class="progress-title">{{ progress.message }}</strong>
+            <div class="live-counters">
+              <span class="counter-chip">
+                Credits: {{ progress.tavilyCreditsUsed ?? 0 }}
+              </span>
+              <span class="counter-chip">
+                Threads: {{ progress.snippetsFound ?? 0 }}
+              </span>
+            </div>
           </div>
-          <div class="progress-right">
-            <span class="progress-percent">{{ progress.percent }}%</span>
-            <button type="button" class="mini-stop-btn" (click)="onStopScan()">
-              Stop
-            </button>
-          </div>
-        </div>
-
-        <div
-          class="progress-track"
-          role="progressbar"
-          [attr.aria-valuenow]="progress.percent"
-          aria-valuemin="0"
-          aria-valuemax="100"
-        >
-          <div class="progress-fill" [style.width.%]="progress.percent"></div>
-        </div>
-
-        <div class="progress-meta-row">
-          <div class="stage-pills">
-            <span
-              class="stage-pill"
-              [class.active]="isStageActive('searching')"
-              [class.done]="isStageDone('searching')"
-            >
-              {{ selectedSearchEngine() === 'tavily' ? '1. Tavily Search' : '1. Free Web Search' }}
-            </span>
-            <span
-              class="stage-pill"
-              [class.active]="isStageActive('analyzing')"
-              [class.done]="isStageDone('analyzing')"
-            >
-              2. AI Synthesis
-            </span>
-            <span
-              class="stage-pill"
-              [class.active]="isStageActive('saving')"
-              [class.done]="isStageDone('saving')"
-            >
-              3. Save Vault
-            </span>
-          </div>
-
-          <div class="live-counters">
-            <span class="counter-chip">
-              Credits: {{ progress.tavilyCreditsUsed ?? 0 }}
-            </span>
-            <span class="counter-chip">
-              Threads: {{ progress.snippetsFound ?? 0 }}
-            </span>
-          </div>
-        </div>
-      </section>
-    }
-
-    @if (errorMessage()) {
-      <div class="feedback-card error-card" role="alert">
-        <div class="feedback-text">
-          <strong>Heads up:</strong> {{ errorMessage() }}
-        </div>
-        <button type="button" class="dismiss-btn" (click)="dismissError()" aria-label="Dismiss">
-          Dismiss
-        </button>
-      </div>
-    }
-
-    @if (statusMessage() && !errorMessage()) {
-      <div class="feedback-card success-card" role="status">
-        <div class="feedback-text">{{ statusMessage() }}</div>
-      </div>
-    }
-
-    <section class="results-section" aria-label="Discovered Micro-SaaS ideas and search results">
-      <div class="section-header">
-        <h2 class="section-title">
-          @switch (activeTab()) {
-            @case ('starred') {
-              Starred Vault
-            }
-            @case ('tavily') {
-              Tavily Search Results
-            }
-            @default {
-              All Discovered Ideas
-            }
-          }
-        </h2>
-        <span class="section-count">
-          @if (activeTab() === 'tavily') {
-            {{ tavilyResults().length }} {{ tavilyResults().length === 1 ? 'thread' : 'threads' }}
-          } @else {
-            {{ displayedIdeas().length }} {{ displayedIdeas().length === 1 ? 'opportunity' : 'opportunities' }}
-          }
-        </span>
-      </div>
-
-      @if (activeTab() === 'tavily') {
-        @if (isScanning() && tavilyResults().length === 0) {
-          <div class="ideas-grid">
-            @for (slot of skeletonSlots; track slot) {
-              <app-idea-skeleton />
-            }
-          </div>
-        } @else if (tavilyResults().length === 0) {
-          <div class="empty-state-card">
-            <h3>No Tavily threads captured yet</h3>
-            <p>
-              Run a market scan above to inspect the raw Reddit and web pain-point discussions returned by Tavily.
-            </p>
-          </div>
-        } @else {
-          <div class="ideas-grid">
-            @for (result of tavilyResults(); track result._id) {
-              <app-tavily-card
-                [result]="result"
-                [isBusy]="isIdeaBusy(result._id)"
-                (deleteClick)="onDeleteTavilyResult($event)"
-              />
-            }
-          </div>
-        }
-      } @else {
-        @if (isScanning() || isLoadingList()) {
-          <div class="ideas-grid">
-            @for (slot of skeletonSlots; track slot) {
-              <app-idea-skeleton />
-            }
-          </div>
-        }
-
-        @if (!isScanning() && !isLoadingList() && displayedIdeas().length === 0) {
-          <div class="empty-state-card">
-            @if (activeTab() === 'starred') {
-              <h3>Your Starred Vault is empty</h3>
-              <p>
-                Tap the star icon on any high-potential opportunity card to bookmark it here for deeper validation.
-              </p>
-            } @else {
-              <h3>Ready to radar-scan real frustrations</h3>
-              <p>
-                Enter a niche above or tap a quick-start chip to mine Reddit and forum threads for validated Micro-SaaS ideas.
-              </p>
-            }
-          </div>
-        }
-
-        @if (displayedIdeas().length > 0) {
-          <div class="ideas-grid">
-            @for (idea of displayedIdeas(); track idea._id) {
-              <app-idea-card
-                [idea]="idea"
-                [isBusy]="isIdeaBusy(idea._id)"
-                (bookmarkToggle)="onToggleBookmark($event)"
-                (deleteClick)="onDeleteIdea($event)"
-              />
-            }
-          </div>
-        }
+        </section>
       }
-    </section>
-  </main>
+
+      @if (errorMessage()) {
+        <div class="feedback-card error-card" role="alert">
+          <div class="feedback-text">
+            <strong>Heads up:</strong> {{ errorMessage() }}
+          </div>
+          <button type="button" class="dismiss-btn" (click)="dismissError()" aria-label="Dismiss">
+            Dismiss
+          </button>
+        </div>
+      }
+
+      @if (statusMessage() && !errorMessage()) {
+        <div class="feedback-card success-card" role="status">
+          <div class="feedback-text">{{ statusMessage() }}</div>
+        </div>
+      }
+
+      <section class="results-section" aria-label="Discovered Micro-SaaS ideas and search results">
+        <div class="section-header">
+          <h2 class="section-title">
+            @switch (activeTab()) {
+              @case ('starred') {
+                Starred Vault
+              }
+              @case ('tavily') {
+                Live Search &amp; Review Threads
+              }
+              @default {
+                All Discovered Ideas
+              }
+            }
+          </h2>
+          <span class="section-count">
+            @if (activeTab() === 'tavily') {
+              {{ tavilyResults().length }} {{ tavilyResults().length === 1 ? 'thread' : 'threads' }}
+            } @else {
+              {{ totalIdeasCount() }} {{ totalIdeasCount() === 1 ? 'opportunity' : 'opportunities' }}
+            }
+          </span>
+        </div>
+
+        @if (activeTab() === 'tavily') {
+          @if (isScanning() && tavilyResults().length === 0) {
+            <div class="ideas-grid">
+              @for (slot of skeletonSlots; track slot) {
+                <app-idea-skeleton />
+              }
+            </div>
+          } @else if (tavilyResults().length === 0) {
+            <div class="empty-state-card">
+              <h3>No search threads captured yet</h3>
+              <p>
+                Run a market scan above to inspect the raw Reddit, Hacker News, GitHub, App Store, and WordPress threads.
+              </p>
+            </div>
+          } @else {
+            <div class="ideas-grid">
+              @for (result of tavilyResults(); track result._id) {
+                <app-tavily-card
+                  [result]="result"
+                  [isBusy]="isIdeaBusy(result._id)"
+                  (deleteClick)="onDeleteTavilyResult($event)"
+                />
+              }
+            </div>
+          }
+        } @else {
+          @if (isScanning() || isLoadingList()) {
+            <div class="ideas-grid">
+              @for (slot of skeletonSlots; track slot) {
+                <app-idea-skeleton />
+              }
+            </div>
+          }
+
+          @if (!isScanning() && !isLoadingList() && displayedIdeas().length === 0) {
+            <div class="empty-state-card">
+              @if (activeTab() === 'starred') {
+                <h3>Your Starred Vault is empty</h3>
+                <p>
+                  Tap the star icon on any high-potential opportunity card to bookmark it here for deeper validation.
+                </p>
+              } @else {
+                <h3>No matching Micro-SaaS ideas</h3>
+                <p>
+                  Enter a niche above, clear vault filters, or enable Auto-Radar Mode to mine validated opportunities.
+                </p>
+              }
+            </div>
+          }
+
+          @if (displayedIdeas().length > 0) {
+            <div class="ideas-grid">
+              @for (idea of displayedIdeas(); track idea._id) {
+                <app-idea-card
+                  [idea]="idea"
+                  [isBusy]="isIdeaBusy(idea._id)"
+                  (bookmarkToggle)="onToggleBookmark($event)"
+                  (deleteClick)="onDeleteIdea($event)"
+                />
+              }
+            </div>
+
+            @if (hasMoreIdeas()) {
+              <div class="load-more-row">
+                <button
+                  type="button"
+                  class="load-more-btn"
+                  [disabled]="isLoadingMore()"
+                  (click)="onLoadMoreIdeas()"
+                >
+                  {{ isLoadingMore() ? 'Loading...' : 'Load More Ideas' }}
+                </button>
+              </div>
+            }
+          }
+        }
+      </section>
+    </main>
+  }
 </div>

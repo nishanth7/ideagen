@@ -1,10 +1,34 @@
 import mongoose from 'mongoose';
 
+const evidenceQuoteSchema = new mongoose.Schema(
+  {
+    url: { type: String, trim: true },
+    quote: { type: String, trim: true },
+  },
+  { _id: false }
+);
+
+const validationScorecardSchema = new mongoose.Schema(
+  {
+    painFrequency: { type: Number, min: 1, max: 10 },
+    workaroundProof: { type: Number, min: 1, max: 10 },
+    competitorWeakness: { type: Number, min: 1, max: 10 },
+    soloBuildability: { type: Number, min: 1, max: 10 },
+    totalScore: { type: Number, min: 5, max: 50 },
+  },
+  { _id: false }
+);
+
 const ideaSchema = new mongoose.Schema({
   niche: {
     type: String,
     required: true,
     trim: true,
+  },
+  industry: {
+    type: String,
+    trim: true,
+    default: '',
   },
   problemSummary: {
     type: String,
@@ -32,6 +56,18 @@ const ideaSchema = new mongoose.Schema({
     max: 10,
     required: true,
   },
+  incumbentTools: {
+    type: [String],
+    default: [],
+  },
+  evidenceQuotes: {
+    type: [evidenceQuoteSchema],
+    default: [],
+  },
+  validationScorecard: {
+    type: validationScorecardSchema,
+    default: undefined,
+  },
   sourceUrls: {
     type: [String],
     default: [],
@@ -47,6 +83,7 @@ const ideaSchema = new mongoose.Schema({
 });
 
 ideaSchema.index({ createdAt: -1 });
+ideaSchema.index({ willingnessToPayScore: -1, createdAt: -1 });
 ideaSchema.index({ niche: 1, isBookmarked: 1 });
 
 export const Idea = mongoose.model('Idea', ideaSchema);

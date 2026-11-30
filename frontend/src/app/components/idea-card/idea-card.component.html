@@ -4,7 +4,11 @@
       {{ idea.targetCustomer }}
     </span>
     <span class="score-pill" [ngClass]="scoreClass">
-      Score: {{ idea.willingnessToPayScore }}/10
+      @if (idea.validationScorecard; as sc) {
+        {{ sc.totalScore }}/50 · WTP {{ idea.willingnessToPayScore }}/10
+      } @else {
+        Score: {{ idea.willingnessToPayScore }}/10
+      }
     </span>
   </header>
 
@@ -13,10 +17,91 @@
     <p class="saas-pitch">{{ idea.proposedMicroSaaS }}</p>
   </div>
 
+  @if ((idea.incumbentTools?.length ?? 0) > 0) {
+    <div class="incumbents-row">
+      <span class="incumbents-label">Replaces / Beats:</span>
+      @for (tool of idea.incumbentTools; track tool) {
+        <span class="incumbent-pill">{{ tool }}</span>
+      }
+    </div>
+  }
+
   <div class="monetization-row">
     <span class="monetization-label">Pricing &amp; Model</span>
     <span class="monetization-value">{{ idea.monetizationModel }}</span>
   </div>
+
+  @if (hasDetails) {
+    <div class="details-toggle-row">
+      <button
+        type="button"
+        class="details-toggle-btn"
+        (click)="toggleDetails()"
+        [attr.aria-expanded]="showDetails()"
+      >
+        <span>
+          {{ showDetails() ? 'Hide' : 'View' }}
+          @if (hasScorecard) {
+            Scorecard
+          }
+          @if ((idea.evidenceQuotes?.length ?? 0) > 0) {
+            {{ hasScorecard ? '&' : '' }} Evidence ({{ idea.evidenceQuotes?.length }})
+          }
+        </span>
+        <svg viewBox="0 0 20 20" fill="none" [class.rotated]="showDetails()" aria-hidden="true">
+          <path
+            d="M5 7.5l5 5 5-5"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </button>
+    </div>
+
+    @if (showDetails()) {
+      <div class="details-drawer">
+        @if (idea.validationScorecard; as sc) {
+          <div class="scorecard-grid">
+            <div class="metric-item">
+              <div class="metric-head"><span>Pain Frequency</span><strong>{{ sc.painFrequency }}/10</strong></div>
+              <div class="metric-bar"><span [style.width.%]="sc.painFrequency * 10"></span></div>
+            </div>
+            <div class="metric-item">
+              <div class="metric-head"><span>Workaround Proof</span><strong>{{ sc.workaroundProof }}/10</strong></div>
+              <div class="metric-bar"><span [style.width.%]="sc.workaroundProof * 10"></span></div>
+            </div>
+            <div class="metric-item">
+              <div class="metric-head"><span>Competitor Gap</span><strong>{{ sc.competitorWeakness }}/10</strong></div>
+              <div class="metric-bar"><span [style.width.%]="sc.competitorWeakness * 10"></span></div>
+            </div>
+            <div class="metric-item">
+              <div class="metric-head"><span>Willingness to Pay</span><strong>{{ idea.willingnessToPayScore }}/10</strong></div>
+              <div class="metric-bar"><span [style.width.%]="idea.willingnessToPayScore * 10"></span></div>
+            </div>
+            <div class="metric-item">
+              <div class="metric-head"><span>Solo Buildability</span><strong>{{ sc.soloBuildability }}/10</strong></div>
+              <div class="metric-bar"><span [style.width.%]="sc.soloBuildability * 10"></span></div>
+            </div>
+          </div>
+        }
+
+        @if ((idea.evidenceQuotes?.length ?? 0) > 0) {
+          <div class="quotes-list">
+            @for (ev of idea.evidenceQuotes; track ev.url) {
+              <blockquote class="evidence-quote">
+                <p>“{{ ev.quote }}”</p>
+                <a [href]="ev.url" target="_blank" rel="noopener noreferrer">
+                  {{ formatSourceLabel(ev.url) }} &rarr;
+                </a>
+              </blockquote>
+            }
+          </div>
+        }
+      </div>
+    }
+  }
 
   @if (idea.sourceUrls.length > 0) {
     <div class="sources-row" aria-label="Evidence sources">
@@ -45,6 +130,10 @@
 
   <footer class="card-footer">
     <div class="meta-info">
+      @if (idea.industry) {
+        <span class="industry-tag">{{ idea.industry }}</span>
+        <span class="meta-dot" aria-hidden="true">&middot;</span>
+      }
       <span class="niche-tag">{{ idea.niche }}</span>
       <span class="meta-dot" aria-hidden="true">&middot;</span>
       <time [attr.datetime]="idea.createdAt">

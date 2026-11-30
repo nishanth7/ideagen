@@ -19,7 +19,7 @@
 .top-utility-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   flex-wrap: wrap;
   gap: 10px;
   padding-top: 4px;
@@ -949,6 +949,204 @@
     font-size: 0.95rem;
     line-height: 1.55;
     color: var(--text-secondary);
+  }
+}
+
+.lock-card {
+  max-width: 520px;
+  margin: 12px auto 0;
+  padding: 32px 28px;
+  border-radius: var(--radius-modal);
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+
+  h2 {
+    margin: 0;
+    font-size: 1.4rem;
+    font-weight: 700;
+  }
+
+  p {
+    margin: 0;
+    font-size: 0.92rem;
+    color: var(--text-secondary);
+  }
+
+  code {
+    padding: 2px 6px;
+    border-radius: 6px;
+    background-color: var(--bg-app);
+  }
+}
+
+.lock-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 18px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-app);
+  border: 1.5px solid var(--border-subtle);
+}
+
+.history-pill-btn,
+.purge-btn {
+  padding: 8px 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    color var(--transition-oneui),
+    border-color var(--transition-oneui),
+    background-color var(--transition-oneui);
+
+  &:hover {
+    border-color: var(--accent-blue);
+    color: var(--accent-blue);
+  }
+}
+
+.purge-btn:hover {
+  border-color: var(--danger-text);
+  color: var(--danger-text);
+  background-color: var(--danger-bg);
+}
+
+.history-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 14px;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.78rem;
+}
+
+.history-main,
+.history-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: var(--text-secondary);
+
+  strong {
+    color: var(--text-primary);
+  }
+}
+
+.history-status {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+
+  &.status-success {
+    background-color: var(--score-high-bg);
+    color: var(--score-high-text);
+  }
+
+  &.status-skipped {
+    background-color: var(--score-mid-bg);
+    color: var(--score-mid-text);
+  }
+
+  &.status-error,
+  &.status-stopped {
+    background-color: var(--danger-bg);
+    color: var(--danger-text);
+  }
+}
+
+.vault-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.vault-search-input {
+  flex: 1 1 240px;
+  min-width: 0;
+  padding: 10px 16px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-app);
+  color: var(--text-primary);
+  font-size: 0.86rem;
+  outline: none;
+  transition: border-color var(--transition-oneui);
+
+  &:focus {
+    border-color: var(--accent-blue);
+  }
+
+  &::placeholder {
+    color: var(--text-secondary);
+  }
+}
+
+.vault-filter-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.load-more-row {
+  display: flex;
+  justify-content: center;
+  padding-top: 8px;
+}
+
+.load-more-btn {
+  padding: 12px 26px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: var(--shadow-card);
+  transition:
+    border-color var(--transition-oneui),
+    color var(--transition-oneui);
+
+  &:hover:not(:disabled) {
+    border-color: var(--accent-blue);
+    color: var(--accent-blue);
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
   }
 }
 

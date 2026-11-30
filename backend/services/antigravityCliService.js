@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { normalizeExtractedIdeas } from './ideaNormalizer.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SCHEMA_PATH = path.resolve(__dirname, '../schemas/ideas.schema.json');
@@ -68,33 +69,6 @@ export function resolveAgyBinary() {
   }
 
   return null;
-}
-
-function normalizeIdeas(rawIdeas, niche, snippets) {
-  const allowedUrls = new Set(snippets.map((s) => s.url));
-  const fallbackUrls = snippets.slice(0, 2).map((s) => s.url);
-
-  return rawIdeas.slice(0, 5).map((item) => {
-    const validUrls = Array.isArray(item.sourceUrls)
-      ? item.sourceUrls.filter((url) => typeof url === 'string' && allowedUrls.has(url))
-      : [];
-
-    const score = Number(item.willingnessToPayScore);
-    const clampedScore = Number.isFinite(score)
-      ? Math.min(10, Math.max(1, Math.round(score)))
-      : 6;
-
-    return {
-      niche: niche.trim(),
-      problemSummary: String(item.problemSummary || '').trim(),
-      targetCustomer: String(item.targetCustomer || '').trim(),
-      proposedMicroSaaS: String(item.proposedMicroSaaS || '').trim(),
-      monetizationModel: String(item.monetizationModel || 'Subscription ($29/mo)').trim(),
-      willingnessToPayScore: clampedScore,
-      sourceUrls: validUrls.length > 0 ? [...new Set(validUrls)] : fallbackUrls,
-      isBookmarked: false,
-    };
-  });
 }
 
 function extractIdeasFromCliPayload(payload) {
@@ -279,7 +253,7 @@ async function runAgyPrompt({ promptInstruction, schemaPath, signal }) {
  * @param {{ signal?: AbortSignal }} [options]
  */
 export async function extractIdeasWithAntigravityCli(niche, snippets, options = {}) {
-  const { signal, existingIdeas = [] } = options;
+  const { signal, existingIdeas = [], industry = '' } = options;
 
   const formattedSnippets = snippets
     .slice(0, 15)
@@ -323,7 +297,7 @@ export async function extractIdeasWithAntigravityCli(niche, snippets, options = 
   }
 
   return {
-    ideas: normalizeIdeas(rawIdeas, niche, snippets),
+    ideas: normalizeExtractedIdeas(rawIdeas, niche, snippets, industry),
     usage,
   };
 }

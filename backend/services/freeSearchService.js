@@ -1,4 +1,5 @@
 import { matchSubredditsForNiche } from './industryCatalog.js';
+import { mineSoftwareReviewGaps } from './reviewMinerService.js';
 
 const PAIN_KEYWORDS = [
   'wish there was',
@@ -80,12 +81,33 @@ function isBlockedSubreddit(sub) {
   );
 }
 
+const WORKAROUND_SIGNALS = [
+  'zapier',
+  'airtable',
+  'excel',
+  'google sheets',
+  'spreadsheet',
+  'virtual assistant',
+  'hours a week',
+  'hours/week',
+  'per month',
+  '/mo',
+  'paying for',
+  'manual entry',
+  'copy paste',
+  'copy-paste',
+];
+
 function scorePainSignal(text) {
   const lower = text.toLowerCase();
   let score = 0;
   for (const kw of PAIN_KEYWORDS) {
     if (lower.includes(kw)) score += 2;
   }
+  for (const wk of WORKAROUND_SIGNALS) {
+    if (lower.includes(wk)) score += 3;
+  }
+  if (/\$\d+/.test(text)) score += 2;
   if (text.length >= 140) score += 2;
   if (lower.includes('?')) score += 1;
   return score;
@@ -330,6 +352,10 @@ export async function searchPainPointsFree(niche, options = {}) {
     {
       label: 'GitHub Issues & StackExchange',
       fn: () => searchGitHubAndStackExchange(niche, signal),
+    },
+    {
+      label: 'App Store 1–3★ & WordPress Gaps',
+      fn: () => mineSoftwareReviewGaps(niche, signal),
     },
   ];
 

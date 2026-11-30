@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { Component, EventEmitter, Input, Output, signal } from '@angular/core';
 import { Idea } from '../../models/idea.model';
 
 @Component({
@@ -16,7 +16,26 @@ export class IdeaCardComponent {
   @Output() bookmarkToggle = new EventEmitter<string>();
   @Output() deleteClick = new EventEmitter<string>();
 
+  readonly showDetails = signal(false);
+
+  get hasScorecard(): boolean {
+    return Boolean(this.idea.validationScorecard?.totalScore);
+  }
+
+  get hasDetails(): boolean {
+    return (
+      this.hasScorecard ||
+      (this.idea.evidenceQuotes?.length ?? 0) > 0
+    );
+  }
+
   get scoreClass(): string {
+    if (this.hasScorecard) {
+      const total = this.idea.validationScorecard!.totalScore;
+      if (total >= 38) return 'score-high';
+      if (total >= 28) return 'score-mid';
+      return 'score-low';
+    }
     const score = this.idea.willingnessToPayScore;
     if (score >= 8) return 'score-high';
     if (score >= 5) return 'score-mid';
@@ -35,6 +54,10 @@ export class IdeaCardComponent {
     } catch {
       return 'Source';
     }
+  }
+
+  toggleDetails(): void {
+    this.showDetails.update((v) => !v);
   }
 
   onToggleBookmark(): void {
