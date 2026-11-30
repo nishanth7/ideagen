@@ -12,6 +12,7 @@ import { Idea } from '../../models/idea.model';
 export class IdeaCardComponent {
   @Input({ required: true }) idea!: Idea;
   @Input() isBusy = false;
+  @Input() layout: 'grid' | 'list' = 'grid';
 
   @Output() bookmarkToggle = new EventEmitter<string>();
   @Output() deleteClick = new EventEmitter<string>();

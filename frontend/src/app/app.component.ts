@@ -20,6 +20,7 @@ import { IdeaService } from './services/idea.service';
 import { ThemeService } from './services/theme.service';
 
 export type VaultTab = 'all' | 'starred' | 'tavily';
+export type LayoutMode = 'grid' | 'list' | 'table';
 
 @Component({
   selector: 'app-root',
@@ -87,6 +88,10 @@ export class AppComponent implements OnInit, OnDestroy {
   readonly showAutoHistory = signal(false);
   readonly autoRadarHistory = signal<AutoRadarRunLog[]>([]);
   readonly isLoadingHistory = signal(false);
+
+  readonly layoutMode = signal<LayoutMode>(this.resolveInitialLayout());
+  readonly showMobileOptions = signal(false);
+  readonly expandedTableIdeaId = signal<string | null>(null);
 
   private providerManuallyPicked = false;
   private searchEngineManuallyPicked = false;
@@ -573,11 +578,68 @@ export class AppComponent implements OnInit, OnDestroy {
   setTab(tab: VaultTab): void {
     if (this.activeTab() === tab) return;
     this.activeTab.set(tab);
+    this.expandedTableIdeaId.set(null);
     if (tab === 'tavily') {
       this.loadTavilyResults();
     } else {
       this.loadIdeas(true);
     }
+  }
+
+  setLayoutMode(mode: LayoutMode): void {
+    this.layoutMode.set(mode);
+    this.expandedTableIdeaId.set(null);
+    try {
+      localStorage.setItem('painpoint-radar-layout', mode);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  toggleMobileOptions(): void {
+    this.showMobileOptions.update((v) => !v);
+  }
+
+  toggleTableDetails(id: string): void {
+    this.expandedTableIdeaId.update((curr) => (curr === id ? null : id));
+  }
+
+  formatSourceLabel(url: string): string {
+    try {
+      const parsed = new URL(url);
+      const host = parsed.hostname.replace(/^www\./, '');
+      if (host === 'reddit.com' || host.endsWith('.reddit.com')) {
+        const match = parsed.pathname.match(/^\/r\/([^/]+)/);
+        return match ? `r/${match[1]}` : 'reddit.com';
+      }
+      return host;
+    } catch {
+      return 'Source';
+    }
+  }
+
+  getScoreClass(idea: Idea): string {
+    if (idea.validationScorecard?.totalScore) {
+      const total = idea.validationScorecard.totalScore;
+      if (total >= 38) return 'score-high';
+      if (total >= 28) return 'score-mid';
+      return 'score-low';
+    }
+    if (idea.willingnessToPayScore >= 8) return 'score-high';
+    if (idea.willingnessToPayScore >= 5) return 'score-mid';
+    return 'score-low';
+  }
+
+  private resolveInitialLayout(): LayoutMode {
+    try {
+      const saved = localStorage.getItem('painpoint-radar-layout');
+      if (saved === 'grid' || saved === 'list' || saved === 'table') {
+        return saved;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return 'grid';
   }
 
   onToggleBookmark(id: string): void {

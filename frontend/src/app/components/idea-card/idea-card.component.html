@@ -1,4 +1,4 @@
-<article class="idea-card" [class.is-busy]="isBusy">
+<article class="idea-card" [class.is-busy]="isBusy" [class.layout-list]="layout === 'list'">
   <header class="card-top">
     <span class="customer-badge" [title]="idea.targetCustomer">
       {{ idea.targetCustomer }}

@@ -12,6 +12,7 @@ import { TavilyResult } from '../../models/idea.model';
 export class TavilyCardComponent {
   @Input({ required: true }) result!: TavilyResult;
   @Input() isBusy = false;
+  @Input() layout: 'grid' | 'list' = 'grid';
 
   @Output() deleteClick = new EventEmitter<string>();
 

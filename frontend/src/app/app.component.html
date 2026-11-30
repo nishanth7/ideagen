@@ -157,69 +157,88 @@
           }
         </div>
 
-        <div class="provider-row" role="group" aria-label="Search source">
-          <span class="chips-label">Search source:</span>
-          <div class="provider-pills">
-            @for (opt of searchEngineOptions; track opt.id) {
-              <button
-                type="button"
-                class="provider-pill"
-                [class.active]="selectedSearchEngine() === opt.id"
-                [disabled]="isScanning()"
-                (click)="onSelectSearchEngine(opt.id)"
-              >
-                @if (opt.id === 'free') {
-                  <span class="provider-status-dot ready" aria-hidden="true"></span>
-                }
-                <span>{{ opt.label }}</span>
-              </button>
-            }
-          </div>
-          <span class="provider-hint">
-            @if (selectedSearchEngine() === 'free') {
-              Reddit · Hacker News · GitHub · App Store 1–3★ · WordPress — <strong>0 credits</strong>
-            } @else {
-              Uses Tavily Search API credits
-            }
-          </span>
+        <div class="mobile-options-bar">
+          <button
+            type="button"
+            class="mobile-options-toggle"
+            (click)="toggleMobileOptions()"
+            [attr.aria-expanded]="showMobileOptions()"
+          >
+            <span>
+              {{ showMobileOptions() ? 'Hide' : 'Scan' }} Options
+              ({{ selectedSearchEngine() === 'free' ? 'Free Web' : 'Tavily' }} · {{ selectedProvider() }})
+            </span>
+            <svg viewBox="0 0 20 20" fill="none" [class.rotated]="showMobileOptions()" aria-hidden="true">
+              <path d="M5 7.5l5 5 5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
         </div>
 
-        <div class="provider-row" role="group" aria-label="AI synthesis provider">
-          <span class="chips-label">AI provider:</span>
-          <div class="provider-pills">
-            @for (opt of providerOptions; track opt.id) {
-              <button
-                type="button"
-                class="provider-pill"
-                [class.active]="selectedProvider() === opt.id"
-                [disabled]="isScanning()"
-                (click)="onSelectProvider(opt.id)"
-              >
-                <span>{{ opt.label }}</span>
-                @if (opt.id === 'antigravity-cli') {
-                  <span
-                    class="provider-status-dot"
-                    [class.ready]="usageSummary()?.providers?.antigravityCli?.available"
-                    [title]="
-                      usageSummary()?.providers?.antigravityCli?.available
-                        ? 'agy CLI detected'
-                        : 'agy CLI not detected on PATH'
-                    "
-                  ></span>
-                }
-              </button>
+        <div class="provider-options-collapse" [class.mobile-open]="showMobileOptions()">
+          <div class="provider-row" role="group" aria-label="Search source">
+            <span class="chips-label">Search source:</span>
+            <div class="provider-pills">
+              @for (opt of searchEngineOptions; track opt.id) {
+                <button
+                  type="button"
+                  class="provider-pill"
+                  [class.active]="selectedSearchEngine() === opt.id"
+                  [disabled]="isScanning()"
+                  (click)="onSelectSearchEngine(opt.id)"
+                >
+                  @if (opt.id === 'free') {
+                    <span class="provider-status-dot ready" aria-hidden="true"></span>
+                  }
+                  <span>{{ opt.label }}</span>
+                </button>
+              }
+            </div>
+            <span class="provider-hint">
+              @if (selectedSearchEngine() === 'free') {
+                Reddit · Hacker News · GitHub · App Store 1–3★ · WordPress — <strong>0 credits</strong>
+              } @else {
+                Uses Tavily Search API credits
+              }
+            </span>
+          </div>
+
+          <div class="provider-row" role="group" aria-label="AI synthesis provider">
+            <span class="chips-label">AI provider:</span>
+            <div class="provider-pills">
+              @for (opt of providerOptions; track opt.id) {
+                <button
+                  type="button"
+                  class="provider-pill"
+                  [class.active]="selectedProvider() === opt.id"
+                  [disabled]="isScanning()"
+                  (click)="onSelectProvider(opt.id)"
+                >
+                  <span>{{ opt.label }}</span>
+                  @if (opt.id === 'antigravity-cli') {
+                    <span
+                      class="provider-status-dot"
+                      [class.ready]="usageSummary()?.providers?.antigravityCli?.available"
+                      [title]="
+                        usageSummary()?.providers?.antigravityCli?.available
+                          ? 'agy CLI detected'
+                          : 'agy CLI not detected on PATH'
+                      "
+                    ></span>
+                  }
+                </button>
+              }
+            </div>
+            @if (
+              selectedProvider() === 'antigravity-cli' &&
+              usageSummary()?.providers &&
+              !usageSummary()?.providers?.antigravityCli?.available
+            ) {
+              <span class="provider-hint">
+                <code>agy</code> not found on PATH — install in PowerShell with
+                <code>irm https://antigravity.google/cli/install.ps1 | iex</code>
+              </span>
             }
           </div>
-          @if (
-            selectedProvider() === 'antigravity-cli' &&
-            usageSummary()?.providers &&
-            !usageSummary()?.providers?.antigravityCli?.available
-          ) {
-            <span class="provider-hint">
-              <code>agy</code> not found on PATH — install in PowerShell with
-              <code>irm https://antigravity.google/cli/install.ps1 | iex</code>
-            </span>
-          }
         </div>
 
         <div class="auto-radar-panel" [class.enabled]="autoRadar()?.enabled">
@@ -644,31 +663,81 @@
 
       <section class="results-section" aria-label="Discovered Micro-SaaS ideas and search results">
         <div class="section-header">
-          <h2 class="section-title">
-            @switch (activeTab()) {
-              @case ('starred') {
-                Starred Vault
+          <div class="section-title-wrap">
+            <h2 class="section-title">
+              @switch (activeTab()) {
+                @case ('starred') {
+                  Starred Vault
+                }
+                @case ('tavily') {
+                  Live Search &amp; Review Threads
+                }
+                @default {
+                  All Discovered Ideas
+                }
               }
-              @case ('tavily') {
-                Live Search &amp; Review Threads
+            </h2>
+            <span class="section-count">
+              @if (activeTab() === 'tavily') {
+                {{ tavilyResults().length }} {{ tavilyResults().length === 1 ? 'thread' : 'threads' }}
+              } @else {
+                {{ totalIdeasCount() }} {{ totalIdeasCount() === 1 ? 'opportunity' : 'opportunities' }}
               }
-              @default {
-                All Discovered Ideas
-              }
-            }
-          </h2>
-          <span class="section-count">
-            @if (activeTab() === 'tavily') {
-              {{ tavilyResults().length }} {{ tavilyResults().length === 1 ? 'thread' : 'threads' }}
-            } @else {
-              {{ totalIdeasCount() }} {{ totalIdeasCount() === 1 ? 'opportunity' : 'opportunities' }}
-            }
-          </span>
+            </span>
+          </div>
+
+          <div class="layout-switcher" role="group" aria-label="Layout mode">
+            <button
+              type="button"
+              class="layout-btn"
+              [class.active]="layoutMode() === 'grid'"
+              (click)="setLayoutMode('grid')"
+              aria-label="Grid cards layout"
+              title="Grid View"
+            >
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <rect x="3" y="3" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.7" />
+                <rect x="11" y="3" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.7" />
+                <rect x="3" y="11" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.7" />
+                <rect x="11" y="11" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.7" />
+              </svg>
+              <span>Grid</span>
+            </button>
+
+            <button
+              type="button"
+              class="layout-btn"
+              [class.active]="layoutMode() === 'list'"
+              (click)="setLayoutMode('list')"
+              aria-label="Compact list layout"
+              title="List View"
+            >
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M4 5.5h12M4 10h12M4 14.5h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+              </svg>
+              <span>List</span>
+            </button>
+
+            <button
+              type="button"
+              class="layout-btn"
+              [class.active]="layoutMode() === 'table'"
+              (click)="setLayoutMode('table')"
+              aria-label="Comparison table layout"
+              title="Table View"
+            >
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <rect x="3" y="4" width="14" height="12" rx="2" stroke="currentColor" stroke-width="1.7" />
+                <path d="M3 8.5h14M8.5 8.5V16" stroke="currentColor" stroke-width="1.7" />
+              </svg>
+              <span>Table</span>
+            </button>
+          </div>
         </div>
 
         @if (activeTab() === 'tavily') {
           @if (isScanning() && tavilyResults().length === 0) {
-            <div class="ideas-grid">
+            <div [ngClass]="layoutMode() === 'list' ? 'ideas-list' : 'ideas-grid'">
               @for (slot of skeletonSlots; track slot) {
                 <app-idea-skeleton />
               }
@@ -680,11 +749,63 @@
                 Run a market scan above to inspect the raw Reddit, Hacker News, GitHub, App Store, and WordPress threads.
               </p>
             </div>
+          } @else if (layoutMode() === 'table') {
+            <div class="table-card-wrapper">
+              <table class="oneui-table">
+                <thead>
+                  <tr>
+                    <th>Niche &amp; Source</th>
+                    <th>Thread &amp; Snippet</th>
+                    <th>Query</th>
+                    <th>Date</th>
+                    <th class="col-actions">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (result of tavilyResults(); track result._id) {
+                    <tr [class.is-busy]="isIdeaBusy(result._id)">
+                      <td>
+                        <div class="table-stack">
+                          <span class="table-niche">{{ result.niche }}</span>
+                          <a class="table-source-link" [href]="result.url" target="_blank" rel="noopener noreferrer">
+                            {{ formatSourceLabel(result.url) }} &nearr;
+                          </a>
+                          <span class="table-engine-tag">
+                            {{ result.sourceEngine === 'free' ? 'Free Web' : 'Tavily' }}
+                          </span>
+                        </div>
+                      </td>
+                      <td class="col-wide">
+                        <a class="table-title-link" [href]="result.url" target="_blank" rel="noopener noreferrer">
+                          {{ result.title }}
+                        </a>
+                        <p class="table-subtext">{{ result.content }}</p>
+                      </td>
+                      <td><code class="table-query">{{ result.query }}</code></td>
+                      <td class="col-nowrap">{{ result.createdAt | date: 'MMM d, y' }}</td>
+                      <td class="col-actions">
+                        <button
+                          type="button"
+                          class="table-icon-btn delete"
+                          [disabled]="isIdeaBusy(result._id)"
+                          (click)="onDeleteTavilyResult(result._id)"
+                          aria-label="Delete search result"
+                          title="Delete"
+                        >
+                          &times;
+                        </button>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
           } @else {
-            <div class="ideas-grid">
+            <div [ngClass]="layoutMode() === 'list' ? 'ideas-list' : 'ideas-grid'">
               @for (result of tavilyResults(); track result._id) {
                 <app-tavily-card
                   [result]="result"
+                  [layout]="layoutMode() === 'list' ? 'list' : 'grid'"
                   [isBusy]="isIdeaBusy(result._id)"
                   (deleteClick)="onDeleteTavilyResult($event)"
                 />
@@ -693,7 +814,7 @@
           }
         } @else {
           @if (isScanning() || isLoadingList()) {
-            <div class="ideas-grid">
+            <div [ngClass]="layoutMode() === 'list' ? 'ideas-list' : 'ideas-grid'">
               @for (slot of skeletonSlots; track slot) {
                 <app-idea-skeleton />
               }
@@ -717,16 +838,133 @@
           }
 
           @if (displayedIdeas().length > 0) {
-            <div class="ideas-grid">
-              @for (idea of displayedIdeas(); track idea._id) {
-                <app-idea-card
-                  [idea]="idea"
-                  [isBusy]="isIdeaBusy(idea._id)"
-                  (bookmarkToggle)="onToggleBookmark($event)"
-                  (deleteClick)="onDeleteIdea($event)"
-                />
-              }
-            </div>
+            @if (layoutMode() === 'table') {
+              <div class="table-card-wrapper">
+                <table class="oneui-table">
+                  <thead>
+                    <tr>
+                      <th>Score</th>
+                      <th>Problem &amp; Micro-SaaS Pitch</th>
+                      <th>Target Customer</th>
+                      <th>Pricing</th>
+                      <th>Niche &amp; Sources</th>
+                      <th class="col-actions">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (idea of displayedIdeas(); track idea._id) {
+                      <tr [class.is-busy]="isIdeaBusy(idea._id)">
+                        <td class="col-nowrap">
+                          <span class="table-score-pill" [ngClass]="getScoreClass(idea)">
+                            @if (idea.validationScorecard; as sc) {
+                              {{ sc.totalScore }}/50
+                            } @else {
+                              {{ idea.willingnessToPayScore }}/10
+                            }
+                          </span>
+                        </td>
+                        <td class="col-wide">
+                          <strong class="table-headline">{{ idea.problemSummary }}</strong>
+                          <p class="table-subtext">{{ idea.proposedMicroSaaS }}</p>
+                          @if (idea.validationScorecard || (idea.evidenceQuotes?.length ?? 0) > 0) {
+                            <button
+                              type="button"
+                              class="table-detail-btn"
+                              (click)="toggleTableDetails(idea._id)"
+                            >
+                              {{ expandedTableIdeaId() === idea._id ? 'Hide' : 'Scorecard & Evidence' }}
+                            </button>
+                          }
+                        </td>
+                        <td>{{ idea.targetCustomer }}</td>
+                        <td>{{ idea.monetizationModel }}</td>
+                        <td>
+                          <div class="table-stack">
+                            <span class="table-niche">{{ idea.niche }}</span>
+                            @if (idea.industry) {
+                              <span class="table-industry">{{ idea.industry }}</span>
+                            }
+                            <div class="table-sources">
+                              @for (url of idea.sourceUrls; track url) {
+                                <a class="table-source-link" [href]="url" target="_blank" rel="noopener noreferrer">
+                                  {{ formatSourceLabel(url) }} &nearr;
+                                </a>
+                              }
+                            </div>
+                          </div>
+                        </td>
+                        <td class="col-actions">
+                          <div class="table-actions">
+                            <button
+                              type="button"
+                              class="table-icon-btn star"
+                              [class.active]="idea.isBookmarked"
+                              [disabled]="isIdeaBusy(idea._id)"
+                              (click)="onToggleBookmark(idea._id)"
+                              [attr.aria-label]="idea.isBookmarked ? 'Unstar idea' : 'Star idea'"
+                              title="Star / Unstar"
+                            >
+                              &#9733;
+                            </button>
+                            <button
+                              type="button"
+                              class="table-icon-btn delete"
+                              [disabled]="isIdeaBusy(idea._id)"
+                              (click)="onDeleteIdea(idea._id)"
+                              aria-label="Delete idea"
+                              title="Delete"
+                            >
+                              &times;
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                      @if (expandedTableIdeaId() === idea._id) {
+                        <tr class="table-expanded-row">
+                          <td colspan="6">
+                            <div class="table-expanded-box">
+                              @if (idea.validationScorecard; as sc) {
+                                <div class="table-metrics">
+                                  <span>Frequency: <strong>{{ sc.painFrequency }}/10</strong></span>
+                                  <span>Workaround: <strong>{{ sc.workaroundProof }}/10</strong></span>
+                                  <span>Competitor Gap: <strong>{{ sc.competitorWeakness }}/10</strong></span>
+                                  <span>WTP: <strong>{{ idea.willingnessToPayScore }}/10</strong></span>
+                                  <span>Buildability: <strong>{{ sc.soloBuildability }}/10</strong></span>
+                                </div>
+                              }
+                              @if ((idea.evidenceQuotes?.length ?? 0) > 0) {
+                                <div class="table-quotes">
+                                  @for (ev of idea.evidenceQuotes; track ev.url) {
+                                    <div class="table-quote-item">
+                                      “{{ ev.quote }}”
+                                      <a [href]="ev.url" target="_blank" rel="noopener noreferrer">
+                                        {{ formatSourceLabel(ev.url) }} &nearr;
+                                      </a>
+                                    </div>
+                                  }
+                                </div>
+                              }
+                            </div>
+                          </td>
+                        </tr>
+                      }
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else {
+              <div [ngClass]="layoutMode() === 'list' ? 'ideas-list' : 'ideas-grid'">
+                @for (idea of displayedIdeas(); track idea._id) {
+                  <app-idea-card
+                    [idea]="idea"
+                    [layout]="layoutMode() === 'list' ? 'list' : 'grid'"
+                    [isBusy]="isIdeaBusy(idea._id)"
+                    (bookmarkToggle)="onToggleBookmark($event)"
+                    (deleteClick)="onDeleteIdea($event)"
+                  />
+                }
+              </div>
+            }
 
             @if (hasMoreIdeas()) {
               <div class="load-more-row">

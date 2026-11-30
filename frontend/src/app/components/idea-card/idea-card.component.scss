@@ -22,6 +22,32 @@
     opacity: 0.65;
     pointer-events: none;
   }
+
+  &.layout-list {
+    padding: 18px 20px;
+    gap: 12px;
+
+    .problem-headline {
+      font-size: 1.02rem;
+    }
+
+    .saas-pitch {
+      font-size: 0.88rem;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .monetization-row {
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 9px 14px;
+    }
+  }
 }
 
 .card-top {
@@ -367,5 +393,21 @@
     color: var(--danger-text);
     background-color: var(--danger-bg);
     border-color: transparent;
+  }
+}
+
+@media (max-width: 640px) {
+  .idea-card {
+    padding: 18px;
+    gap: 12px;
+  }
+
+  .scorecard-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .icon-btn {
+    width: 44px;
+    height: 44px;
   }
 }

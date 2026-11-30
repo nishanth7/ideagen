@@ -22,6 +22,15 @@
     opacity: 0.65;
     pointer-events: none;
   }
+
+  &.layout-list {
+    padding: 18px 20px;
+    gap: 10px;
+
+    .result-snippet {
+      -webkit-line-clamp: 2;
+    }
+  }
 }
 
 .card-top {
@@ -185,5 +194,16 @@
     color: var(--danger-text);
     background-color: var(--danger-bg);
     border-color: transparent;
+  }
+}
+
+@media (max-width: 640px) {
+  .tavily-card {
+    padding: 18px;
+  }
+
+  .delete-btn {
+    width: 44px;
+    height: 44px;
   }
 }
