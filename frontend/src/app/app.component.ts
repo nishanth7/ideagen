@@ -139,7 +139,7 @@ export class AppComponent implements OnInit, OnDestroy {
         this.isLoadingList.set(false);
         this.errorMessage.set(
           err?.error?.error ||
-            'Could not reach the PainPoint Radar backend at http://localhost:5000.'
+            'Could not reach the PainPoint Radar backend API (/api). Make sure the backend server is running.'
         );
       },
     });

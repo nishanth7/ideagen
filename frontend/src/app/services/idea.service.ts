@@ -29,7 +29,7 @@ export interface StreamResearchCallbacks {
 })
 export class IdeaService {
   private readonly http = inject(HttpClient);
-  private readonly apiUrl = 'http://localhost:5000/api';
+  private readonly apiUrl = '/api';
 
   getIdeas(options?: { niche?: string; bookmarked?: boolean }): Observable<IdeasResponse> {
     let params = new HttpParams();

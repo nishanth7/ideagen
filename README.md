@@ -103,6 +103,25 @@ npm start
 
 Open `http://localhost:4300` in your browser (port `4300` is configured in `frontend/angular.json` to avoid Windows Hyper-V/WinNAT excluded port ranges around `4200`).
 
+## 3. Running on a Remote VM (e.g., InterServer / Ubuntu VPS)
+
+The Angular dev server binds `0.0.0.0:4300` and proxies `/api` directly to the backend on `127.0.0.1:5000` (so you only need one public port open).
+
+1. **Open the firewall port on your VM**:
+   ```bash
+   sudo ufw allow 4300/tcp   # for dev mode (ng serve)
+   # OR for single-port production mode:
+   sudo ufw allow 5000/tcp
+   ```
+   *(If your VPS provider also has a cloud firewall panel, allow inbound TCP `4300` or `5000` there too.)*
+
+2. **Recommended Single-Port Production Mode on a VM**:
+   ```bash
+   cd frontend && npm install && npm run build
+   cd ../backend && npm install && npm start
+   ```
+   Express serves both the API and the built Angular app on `http://<YOUR_VM_IP>:5000`.
+
 > **Windows PowerShell tip:** If `ng` is blocked by execution policy, `npm start` works directly, or run `cmd /c "ng serve"`.
 
 ## API Endpoints

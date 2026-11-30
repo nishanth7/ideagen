@@ -23,15 +23,15 @@ describe('AppComponent', () => {
     const fixture = TestBed.createComponent(AppComponent);
     fixture.detectChanges();
 
-    const ideasReq = httpMock.expectOne('http://localhost:5000/api/ideas');
+    const ideasReq = httpMock.expectOne('/api/ideas');
     expect(ideasReq.request.method).toBe('GET');
     ideasReq.flush({ ideas: [] });
 
-    const tavilyReq = httpMock.expectOne('http://localhost:5000/api/tavily-results');
+    const tavilyReq = httpMock.expectOne('/api/tavily-results');
     expect(tavilyReq.request.method).toBe('GET');
     tavilyReq.flush({ results: [] });
 
-    const usageReq = httpMock.expectOne('http://localhost:5000/api/usage');
+    const usageReq = httpMock.expectOne('/api/usage');
     expect(usageReq.request.method).toBe('GET');
     usageReq.flush({
       tracked: {
@@ -44,7 +44,7 @@ describe('AppComponent', () => {
       tavilyAccount: null,
     });
 
-    const autoReq = httpMock.expectOne('http://localhost:5000/api/auto-radar');
+    const autoReq = httpMock.expectOne('/api/auto-radar');
     expect(autoReq.request.method).toBe('GET');
     autoReq.flush({
       enabled: false,
@@ -73,9 +73,9 @@ describe('AppComponent', () => {
     const fixture = TestBed.createComponent(AppComponent);
     fixture.detectChanges();
 
-    httpMock.expectOne('http://localhost:5000/api/ideas').flush({ ideas: [] });
-    httpMock.expectOne('http://localhost:5000/api/tavily-results').flush({ results: [] });
-    httpMock.expectOne('http://localhost:5000/api/usage').flush({
+    httpMock.expectOne('/api/ideas').flush({ ideas: [] });
+    httpMock.expectOne('/api/tavily-results').flush({ results: [] });
+    httpMock.expectOne('/api/usage').flush({
       tracked: {
         tavilyCreditsTotal: 0,
         geminiPromptTokensTotal: 0,
@@ -85,7 +85,7 @@ describe('AppComponent', () => {
       },
       tavilyAccount: null,
     });
-    httpMock.expectOne('http://localhost:5000/api/auto-radar').flush({
+    httpMock.expectOne('/api/auto-radar').flush({
       enabled: false,
       discoveryMode: 'ai-dynamic',
       intervalMinutes: 60,
