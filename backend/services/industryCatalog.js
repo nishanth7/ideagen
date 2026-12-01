@@ -1,87 +1,68 @@
 /**
- * Diverse real-world B2B and practitioner verticals with mapped Reddit communities
- * so Auto-Radar rotates across distinct industries instead of repeating one sector.
+ * Relatable, globally applicable small-business, creator, e-commerce, and SaaS verticals
+ * where a solo developer can understand the problem immediately and build an MVP in 2–6 weeks
+ * without heavy regulatory licensing (no FAA/FDA/court-docket/enterprise-ERP traps).
  */
 export const INDUSTRY_VERTICALS = [
   {
-    industry: 'Accounting & Bookkeeping',
-    subreddits: ['Bookkeeping', 'Accounting', 'taxpros'],
-    seedTopics: ['client onboarding', 'receipt reconciliation', 'tax workflow', 'month end close'],
-  },
-  {
-    industry: 'Construction & Trades',
-    subreddits: ['Construction', 'HVAC', 'Plumbing', 'electricians'],
-    seedTopics: ['job estimating', 'change orders', 'field scheduling', 'subcontractor paperwork'],
-  },
-  {
-    industry: 'Property & Real Estate Ops',
-    subreddits: ['PropertyManagement', 'Landlord', 'RealEstateTechnology'],
-    seedTopics: ['maintenance requests', 'lease renewals', 'tenant screening', 'vendor invoices'],
-  },
-  {
-    industry: 'Healthcare & Clinics',
-    subreddits: ['Dentistry', 'Veterinary', 'physicaltherapy', 'optometry'],
-    seedTopics: ['patient intake', 'insurance verification', 'appointment no-shows', 'charting notes'],
-  },
-  {
-    industry: 'Hospitality & Restaurants',
-    subreddits: ['restaurateur', 'KitchenConfidential', 'barowners'],
-    seedTopics: ['food inventory', 'shift scheduling', 'vendor ordering', 'catering quotes'],
-  },
-  {
-    industry: 'Logistics & Freight',
-    subreddits: ['freightbrokers', 'logistics', 'supplychain'],
-    seedTopics: ['carrier onboarding', 'detention billing', 'load tracking', 'customs paperwork'],
-  },
-  {
-    industry: 'E-Commerce & Retail',
+    industry: 'E-Commerce & Online Stores',
     subreddits: ['shopify', 'ecommerce', 'FulfillmentByAmazon'],
-    seedTopics: ['returns handling', 'inventory forecasting', 'WhatsApp orders', 'supplier POs'],
+    seedTopics: ['returns workflow', 'WhatsApp orders', 'inventory alerts', 'supplier tracking'],
   },
   {
-    industry: 'IT & Managed Services',
-    subreddits: ['msp', 'sysadmin', 'networking'],
-    seedTopics: ['client documentation', 'alert fatigue', 'patch reporting', 'license tracking'],
+    industry: 'Freelancers & Agencies',
+    subreddits: ['freelance', 'agency', 'graphic_design', 'webdev'],
+    seedTopics: ['client onboarding', 'scope creep', 'client feedback', 'invoice chasing'],
   },
   {
-    industry: 'Manufacturing & Warehouse',
-    subreddits: ['manufacturing', 'Warehouse', 'qualityassurance'],
-    seedTopics: ['shop floor tracking', 'quality inspection', 'BOM spreadsheets', 'preventive maintenance'],
+    industry: 'Bookkeeping & Small Finance',
+    subreddits: ['Bookkeeping', 'smallbusiness', 'taxpros'],
+    seedTopics: ['receipt chasing', 'missing documents', 'bank matching', 'client reminders'],
   },
   {
-    industry: 'Legal & Paralegal Ops',
-    subreddits: ['LawFirm', 'paralegal', 'smallbusiness'],
-    seedTopics: ['client document collection', 'court deadlines', 'retainer billing', 'intake forms'],
+    industry: 'Local Service Businesses',
+    subreddits: ['sweatystartup', 'landscaping', 'HVAC', 'AutoDetailing'],
+    seedTopics: ['quote estimates', 'job scheduling', 'review requests', 'crew timecards'],
   },
   {
-    industry: 'Creative Studios & Agencies',
-    subreddits: ['freelance', 'videography', 'weddingphotography'],
-    seedTopics: ['client proofing', 'scope creep', 'project handoff', 'proposal followups'],
+    industry: 'Property & Rental Management',
+    subreddits: ['PropertyManagement', 'Landlord', 'airbnb_hosts'],
+    seedTopics: ['repair tickets', 'guest check-in', 'rent reminders', 'cleaner scheduling'],
   },
   {
-    industry: 'HR, Payroll & Recruiting',
-    subreddits: ['humanresources', 'recruiting', 'payroll'],
-    seedTopics: ['candidate screening', 'employee onboarding', 'timesheet approvals', 'compliance training'],
+    industry: 'Restaurants, Cafes & Bakeries',
+    subreddits: ['restaurateur', 'KitchenConfidential', 'smallbusiness'],
+    seedTopics: ['shift scheduling', 'food waste', 'supplier orders', 'catering quotes'],
   },
   {
-    industry: 'Auto Repair & Fleet',
-    subreddits: ['MechanicAdvice', 'AutoDetailing', 'smallbusiness'],
-    seedTopics: ['repair estimates', 'parts ordering', 'inspection photos', 'fleet maintenance'],
-  },
-  {
-    industry: 'Education & Tutoring',
+    industry: 'Coaching, Tutoring & Courses',
     subreddits: ['Teachers', 'tutors', 'instructionaldesign'],
-    seedTopics: ['parent updates', 'rubric grading', 'lesson scheduling', 'student progress'],
+    seedTopics: ['parent updates', 'session notes', 'homework grading', 'student attendance'],
   },
   {
-    industry: 'Fitness & Wellness Studios',
+    industry: 'Creators, Video & Podcasts',
+    subreddits: ['podcasting', 'videography', 'youtube', 'weddingphotography'],
+    seedTopics: ['client proofing', 'show notes', 'sponsor tracking', 'file delivery'],
+  },
+  {
+    industry: 'Fitness, Yoga & Wellness',
     subreddits: ['personaltraining', 'gymowners', 'yoga'],
-    seedTopics: ['member retention', 'class waitlists', 'client check-ins', 'trainer payouts'],
+    seedTopics: ['client check-ins', 'class waitlists', 'habit tracking', 'renewal alerts'],
   },
   {
-    industry: 'Landscaping & Field Services',
-    subreddits: ['landscaping', 'lawncare', 'arborists'],
-    seedTopics: ['route scheduling', 'seasonal contracts', 'crew timecards', 'property quotes'],
+    industry: 'WordPress & No-Code Builders',
+    subreddits: ['WordPress', 'woocommerce', 'webflow'],
+    seedTopics: ['broken plugins', 'form spam', 'client reports', 'uptime alerts'],
+  },
+  {
+    industry: 'Small Team HR & Hiring',
+    subreddits: ['humanresources', 'recruiting', 'smallbusiness'],
+    seedTopics: ['resume screening', 'interview scheduling', 'leave requests', 'onboarding tasks'],
+  },
+  {
+    industry: 'SaaS & Developer Tools',
+    subreddits: ['SaaS', 'Entrepreneur', 'sysadmin'],
+    seedTopics: ['customer onboarding', 'changelog emails', 'support tickets', 'usage alerts'],
   },
 ];
 

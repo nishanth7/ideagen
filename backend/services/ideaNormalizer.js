@@ -93,15 +93,16 @@ export function buildOneLinerPrompt({ ideas = [], existingOneLiners = [], focus 
     .join('\n');
 
   return [
-    `You are an expert Micro-SaaS portfolio strategist.`,
-    `Research and synthesize the generated ideas below into 6 to 15 crisp, non-overlapping SINGLE-LINE Micro-SaaS pitches.`,
+    `You are a practical Micro-SaaS advisor helping a solo indie developer.`,
+    `Review the generated ideas below and distill the 6 to 12 BEST, easiest-to-understand, solo-buildable SINGLE-LINE SaaS ideas.`,
     focus?.trim()
       ? `Focus Filter / Research Angle: "${focus.trim()}". Prioritize ideas matching this angle.`
-      : `Prioritize the highest-urgency, most buildable, and distinct B2B/prosumer opportunities across different industries.`,
+      : `Prioritize simple, everyday B2B/creator/small-business tools a solo developer can understand in 3 seconds and build in 2–6 weeks (skip obscure regulated/legal/medical/enterprise jargon).`,
     ``,
     `Rules:`,
-    `- Each oneLiner MUST be 1 crisp sentence (max ~140 chars) clearly stating WHO it is for, WHAT it automates/solves, and the pricing/outcome.`,
-    `- Merge overlapping ideas from the vault into one stronger one-liner and set sourceIdeaCount accurately.`,
+    `- Write in PLAIN, CLEAR English. NO obscure acronyms (no SOL, PACER, GDAP, FMCSA, ASC 606, COI—say "insurance certificate", "court deadline", etc.).`,
+    `- Each oneLiner MUST be 1 crisp, crystal-clear sentence (max ~140 chars): [Who it's for] + [What simple tool does] + [Why they pay].`,
+    `- Score honestly (reserve 9-10 for standout simple, high-demand ideas; score hard/obscure ideas lower).`,
     `- Keep niche short (2-3 words) so the user can launch deeper live web research on it with 1 click.`,
     existingLines
       ? `\nExisting One-Liners (DO NOT repeat or rephrase these):\n${existingLines}`

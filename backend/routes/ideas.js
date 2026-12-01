@@ -463,6 +463,19 @@ router.delete('/ideas/bulk/low-score', async (req, res, next) => {
 });
 
 /**
+ * DELETE /api/ideas/bulk/unstarred
+ * Deletes all unstarred ideas so the user can reset noisy/legacy scans while preserving starred gems.
+ */
+router.delete('/ideas/bulk/unstarred', async (_req, res, next) => {
+  try {
+    const result = await Idea.deleteMany({ isBookmarked: false });
+    return res.json({ deletedCount: result.deletedCount || 0 });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
  * PATCH /api/ideas/:id/bookmark
  * Toggles isBookmarked for a saved idea.
  */

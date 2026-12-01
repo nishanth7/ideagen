@@ -337,6 +337,25 @@ export class AppComponent implements OnInit, OnDestroy {
     });
   }
 
+  onClearUnstarredIdeas(): void {
+    this.errorMessage.set(null);
+    this.ideaService.deleteUnstarredIdeas().subscribe({
+      next: ({ deletedCount }) => {
+        this.statusMessage.set(
+          deletedCount > 0
+            ? `Cleared ${deletedCount} unstarred ideas from the vault (starred ideas preserved).`
+            : 'No unstarred ideas to clear.'
+        );
+        this.loadIdeas(true);
+      },
+      error: (err) => {
+        this.errorMessage.set(
+          err?.error?.error || 'Failed to clear unstarred ideas.'
+        );
+      },
+    });
+  }
+
   loadUsage(): void {
     this.ideaService.getUsage().subscribe({
       next: (summary) => {

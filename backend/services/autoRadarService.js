@@ -3,7 +3,10 @@ import { AutoRadarRunLog } from '../models/AutoRadarRunLog.js';
 import { Idea } from '../models/Idea.js';
 import { UsageStat } from '../models/UsageStat.js';
 import { fetchIndustryPainSignals } from './freeSearchService.js';
-import { filterDuplicateIdeas } from './ideaDedupeService.js';
+import {
+  filterDuplicateIdeas,
+  filterSoloQualityIdeas,
+} from './ideaDedupeService.js';
 import { pickNextIndustryVertical } from './industryCatalog.js';
 import {
   saveSearchResults,
@@ -265,10 +268,12 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
       throw new Error('Auto-Radar scan cancelled.');
     }
 
+    const { qualityIdeas, filteredLowQuality } = filterSoloQualityIdeas(aiResult.ideas);
     const { uniqueIdeas, skippedCount } = filterDuplicateIdeas(
-      aiResult.ideas,
+      qualityIdeas,
       existingIdeas
     );
+    const totalFiltered = skippedCount + filteredLowQuality;
 
     if (uniqueIdeas.length > 0) {
       await Idea.insertMany(uniqueIdeas);
@@ -293,11 +298,11 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
       ? [targetIndustry, ...(latest.recentIndustries || []).filter((i) => i !== targetIndustry)].slice(0, 12)
       : latest.recentIndustries || [];
 
-    const skipSuffix = skippedCount > 0 ? ` (filtered ${skippedCount} duplicate)` : '';
+    const skipSuffix = totalFiltered > 0 ? ` (filtered ${totalFiltered} low-signal/dup)` : '';
     const statusText =
       uniqueIdeas.length > 0
-        ? `Saved ${uniqueIdeas.length} unique ideas in ${targetIndustry}${skipSuffix}`
-        : `No net-new ideas in "${targetNiche}" (all ${skippedCount} duplicated existing vault)`;
+        ? `Saved ${uniqueIdeas.length} solo-friendly ideas in ${targetIndustry}${skipSuffix}`
+        : `No high-signal solo ideas in "${targetNiche}" (filtered ${totalFiltered})`;
 
     await AutoRadarConfig.updateOne(
       { key: 'global' },
@@ -329,7 +334,7 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
       provider: aiResult.usage?.provider || config.provider || 'auto',
       snippetsFound: combinedSnippets.length,
       ideasSaved: uniqueIdeas.length,
-      duplicatesFiltered: skippedCount,
+      duplicatesFiltered: totalFiltered,
       tokensUsed: totalTokens,
       tavilyCredits: tavilyCreditsSpent,
       status: uniqueIdeas.length > 0 ? 'success' : 'skipped',

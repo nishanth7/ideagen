@@ -107,6 +107,12 @@ export class IdeaService {
     );
   }
 
+  deleteUnstarredIdeas(): Observable<{ deletedCount: number }> {
+    return this.http.delete<{ deletedCount: number }>(
+      `${this.apiUrl}/ideas/bulk/unstarred`
+    );
+  }
+
   getUsage(): Observable<UsageSummary> {
     return this.http.get<UsageSummary>(`${this.apiUrl}/usage`);
   }

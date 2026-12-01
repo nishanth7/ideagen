@@ -59,10 +59,27 @@ function stripHtml(input) {
     .trim();
 }
 
+const SPAM_PATTERNS = [
+  'utm_source=',
+  'back to blog',
+  'tools compared',
+  'gartner suggests',
+  'in issue #',
+  'real costs after 90 days',
+  'subscribe to my newsletter',
+  'check out my app',
+  'we just launched',
+  'use my link',
+  'discount code',
+  'promo code',
+  'affiliate',
+];
+
 function isCleanBody(text) {
   const lower = String(text || '').toLowerCase().trim();
   if (!lower || lower === '[removed]' || lower === '[deleted]') return false;
   if (lower.startsWith('[removed]') || lower.startsWith('[deleted]')) return false;
+  if (SPAM_PATTERNS.some((p) => lower.includes(p))) return false;
   return true;
 }
 
@@ -140,6 +157,10 @@ function pushRedditPost(items, post, queryLabel, bonusScore = 0) {
   if (isBlockedSubreddit(post.subreddit)) return;
   const title = stripHtml(post.title || '');
   const rawBody = stripHtml(post.selftext || '');
+  const lowerTitle = title.toLowerCase();
+  if (SPAM_PATTERNS.some((p) => lowerTitle.includes(p))) return;
+  if (!isCleanBody(rawBody) && rawBody.length > 0) return;
+
   const body = isCleanBody(rawBody) ? rawBody : '';
   const combined = body ? `${title} — ${body}` : title;
 

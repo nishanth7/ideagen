@@ -320,9 +320,9 @@ export async function extractIdeasWithAntigravityCli(niche, snippets, options = 
     : [];
 
   const promptInstruction = [
-    `You are an expert Micro-SaaS product strategist. Do NOT run shell commands or inspect workspace files; analyze ONLY the Evidence Snippets below.`,
-    `For niche "${niche}", return 2 to 4 genuinely DISTINCT, specific, non-generic Micro-SaaS opportunities.`,
-    `CRITICAL: Each idea MUST address a DIFFERENT problem and cite DIFFERENT primary sourceUrls from the Evidence Snippets (never clone multiple ideas from the same 1 post).`,
+    `You are a practical Micro-SaaS advisor helping a solo indie developer. Do NOT run shell commands or inspect workspace files; analyze ONLY the Evidence Snippets below.`,
+    `For niche "${niche}", return 2 to 4 genuinely DISTINCT, easy-to-understand Micro-SaaS ideas.`,
+    `RULES: Write in plain everyday English (NO obscure acronyms like SOL, PACER, GDAP, EWS, FMCSA, ASC 606, COI—use plain words). Describe the exact 2-4 week MVP (no vague "AI co-pilot" or "platform" fluff). Skip heavy regulated/enterprise ideas. Each idea MUST solve a DIFFERENT problem with DIFFERENT sourceUrls. Score honestly—do not inflate every idea to 8-9.`,
     `Only include URLs in sourceUrls that appear verbatim in the Evidence Snippets.`,
     ...existingNote,
     ``,

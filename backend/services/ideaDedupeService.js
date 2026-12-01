@@ -106,3 +106,27 @@ export function filterDuplicateIdeas(candidates, existingIdeas = []) {
     skippedCount,
   };
 }
+
+/**
+ * Filter out low-buildability or weak-signal junk ideas in Auto-Radar mode
+ * so only practical, solo-buildable ideas enter the vault.
+ */
+export function filterSoloQualityIdeas(ideas = [], { minSoloBuildability = 5, minTotalScore = 28 } = {}) {
+  const kept = [];
+  let filteredLowQuality = 0;
+
+  for (const idea of ideas) {
+    const solo = idea.validationScorecard?.soloBuildability ?? 7;
+    const total = idea.validationScorecard?.totalScore ?? (idea.willingnessToPayScore * 5);
+    if (solo < minSoloBuildability || total < minTotalScore) {
+      filteredLowQuality += 1;
+      continue;
+    }
+    kept.push(idea);
+  }
+
+  return {
+    qualityIdeas: kept,
+    filteredLowQuality,
+  };
+}
