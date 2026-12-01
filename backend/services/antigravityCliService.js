@@ -4,15 +4,18 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  buildCompetitorResearchPrompt,
   buildOneLinerPrompt,
   normalizeExtractedIdeas,
   normalizeOneLiners,
+  normalizeSimilarProducts,
 } from './ideaNormalizer.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SCHEMA_PATH = path.resolve(__dirname, '../schemas/ideas.schema.json');
 const NICHE_SCHEMA_PATH = path.resolve(__dirname, '../schemas/nicheSuggestion.schema.json');
 const ONE_LINERS_SCHEMA_PATH = path.resolve(__dirname, '../schemas/oneLiners.schema.json');
+const COMPETITORS_SCHEMA_PATH = path.resolve(__dirname, '../schemas/competitors.schema.json');
 
 function createAbortError() {
   const error = new Error('Scan stopped by user.');
@@ -323,6 +326,7 @@ export async function extractIdeasWithAntigravityCli(niche, snippets, options = 
     `You are a practical Micro-SaaS advisor helping a solo indie developer. Do NOT run shell commands or inspect workspace files; analyze ONLY the Evidence Snippets below.`,
     `For niche "${niche}", return 2 to 4 genuinely DISTINCT, easy-to-understand Micro-SaaS ideas.`,
     `RULES: Write in plain everyday English (NO obscure acronyms like SOL, PACER, GDAP, EWS, FMCSA, ASC 606, COI—use plain words). Describe the exact 2-4 week MVP (no vague "AI co-pilot" or "platform" fluff). Skip heavy regulated/enterprise ideas. Each idea MUST solve a DIFFERENT problem with DIFFERENT sourceUrls. Score honestly—do not inflate every idea to 8-9.`,
+    `COMPETITORS & REVENUE: For each idea, populate similarProducts (0-4 real existing software products with pricing, honest ballpark estimatedRevenue scale—never invent fake private revenue—main weakness, ourAdvantage, and homepage url or ""); if people only use spreadsheets, return similarProducts: []. Also include ourAdvantageSummary (why buyers switch) and revenuePotential (realistic solo MRR math like "120 users x $29/mo = ~$3.5k MRR").`,
     `Only include URLs in sourceUrls that appear verbatim in the Evidence Snippets.`,
     ...existingNote,
     ``,
@@ -453,6 +457,64 @@ export async function distillOneLinerIdeasWithAntigravityCli({
 
   return {
     oneLiners: normalizeOneLiners(rawList, existingOneLiners),
+    usage,
+  };
+}
+
+/**
+ * Analyze live competitor signals & revenue potential for a specific Idea via Antigravity CLI (`agy`).
+ */
+export async function researchCompetitorsWithAntigravityCli({
+  idea,
+  competitorSnippets = [],
+  signal,
+} = {}) {
+  const promptInstruction = [
+    `Do NOT run shell commands or inspect workspace files; analyze ONLY the context below.`,
+    buildCompetitorResearchPrompt({ idea, competitorSnippets }),
+  ].join('\n');
+
+  const { envelope, usage } = await runAgyPrompt({
+    promptInstruction,
+    schemaPath: COMPETITORS_SCHEMA_PATH,
+    signal,
+  });
+
+  let parsed = envelope?.structured_output;
+  if ((!parsed || !('ourAdvantageSummary' in parsed)) && typeof envelope?.response === 'string') {
+    const cleaned = envelope.response.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+    const lines = cleaned.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).reverse();
+    for (const line of lines) {
+      try {
+        const candidate = JSON.parse(line);
+        if (candidate && typeof candidate === 'object' && 'ourAdvantageSummary' in candidate) {
+          parsed = candidate;
+          break;
+        }
+      } catch {
+        // Try next line
+      }
+    }
+    if (!parsed) {
+      const match = cleaned.match(/\{[\s\S]*\}/);
+      if (match) {
+        try {
+          parsed = JSON.parse(match[0]);
+        } catch {
+          parsed = null;
+        }
+      }
+    }
+  }
+
+  if (!parsed || typeof parsed !== 'object') {
+    throw new Error('Antigravity CLI did not return structured competitor analysis.');
+  }
+
+  return {
+    similarProducts: normalizeSimilarProducts(parsed.similarProducts),
+    ourAdvantageSummary: String(parsed.ourAdvantageSummary || '').trim(),
+    revenuePotential: String(parsed.revenuePotential || '').trim(),
     usage,
   };
 }

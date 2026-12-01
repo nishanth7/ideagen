@@ -8,6 +8,18 @@ const evidenceQuoteSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const similarProductSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true, trim: true },
+    pricing: { type: String, trim: true, default: 'Unknown pricing' },
+    estimatedRevenue: { type: String, trim: true, default: 'Not disclosed' },
+    weakness: { type: String, trim: true, default: '' },
+    ourAdvantage: { type: String, trim: true, default: '' },
+    url: { type: String, trim: true, default: '' },
+  },
+  { _id: false }
+);
+
 const validationScorecardSchema = new mongoose.Schema(
   {
     painFrequency: { type: Number, min: 1, max: 10 },
@@ -59,6 +71,24 @@ const ideaSchema = new mongoose.Schema({
   incumbentTools: {
     type: [String],
     default: [],
+  },
+  similarProducts: {
+    type: [similarProductSchema],
+    default: [],
+  },
+  ourAdvantageSummary: {
+    type: String,
+    trim: true,
+    default: '',
+  },
+  revenuePotential: {
+    type: String,
+    trim: true,
+    default: '',
+  },
+  competitorsResearchedAt: {
+    type: Date,
+    default: null,
   },
   evidenceQuotes: {
     type: [evidenceQuoteSchema],

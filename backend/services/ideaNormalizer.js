@@ -3,6 +3,76 @@ function clampScore(value, fallback = 6) {
   return Number.isFinite(num) ? Math.min(10, Math.max(1, Math.round(num))) : fallback;
 }
 
+export function normalizeSimilarProducts(rawList = []) {
+  if (!Array.isArray(rawList)) return [];
+  const seen = new Set();
+  const cleaned = [];
+
+  for (const item of rawList.slice(0, 6)) {
+    const name = String(item?.name || '').trim();
+    if (!name || name.length < 2) continue;
+
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    const rawUrl = String(item?.url || '').trim();
+    const url = /^https?:\/\//i.test(rawUrl) ? rawUrl : '';
+
+    cleaned.push({
+      name: name.slice(0, 80),
+      pricing: String(item?.pricing || 'Check pricing').trim().slice(0, 80),
+      estimatedRevenue: String(item?.estimatedRevenue || 'Not publicly disclosed').trim().slice(0, 110),
+      weakness: String(item?.weakness || '').trim().slice(0, 200),
+      ourAdvantage: String(item?.ourAdvantage || '').trim().slice(0, 220),
+      url,
+    });
+  }
+
+  return cleaned;
+}
+
+export function buildCompetitorResearchPrompt({ idea, competitorSnippets = [] }) {
+  const snippetsText = competitorSnippets.length
+    ? competitorSnippets
+        .map(
+          (s, idx) =>
+            `[${idx + 1}] (${s.source}) ${s.name}${s.url ? ` | URL: ${s.url}` : ''}\n${s.summary}`
+        )
+        .join('\n\n')
+    : 'No matching App Store/WordPress/forum competitor listings returned — rely strictly on verified real-world SaaS products you know exist, or return [] if buyers mainly hack spreadsheets/manual work.';
+
+  const knownTools = Array.isArray(idea?.incumbentTools) && idea.incumbentTools.length
+    ? idea.incumbentTools.join(', ')
+    : 'None listed yet';
+
+  return [
+    `You are a practical Micro-SaaS market analyst helping a solo developer evaluate competition and realistic revenue.`,
+    ``,
+    `OUR IDEA:`,
+    `- Niche: ${idea.niche}${idea.industry ? ` (${idea.industry})` : ''}`,
+    `- Target Customer: ${idea.targetCustomer}`,
+    `- Problem: ${idea.problemSummary}`,
+    `- Our Product Pitch: ${idea.proposedMicroSaaS}`,
+    `- Proposed Pricing: ${idea.monetizationModel}`,
+    `- Previously Mentioned Tools: ${knownTools}`,
+    ``,
+    `LIVE WEB & APP STORE COMPETITOR SIGNALS:`,
+    snippetsText,
+    ``,
+    `INSTRUCTIONS (STRICT HONESTY & CLARITY):`,
+    `1. List 0 to 5 REAL existing competing products ("similarProducts") that solve a similar workflow today (from the signals above OR well-known real SaaS tools like Jobber, Calendly, FreshBooks, etc.). NEVER invent fake company names. If people only use spreadsheets/WhatsApp and no real SaaS fits, return similarProducts: [].`,
+    `2. For EACH similar product:`,
+    `   - pricing: realistic public starting/typical price (e.g., "From $49/mo", "$15–$45/mo", "Free / $19/mo").`,
+    `   - estimatedRevenue: honest ballpark scale or reported ARR/MRR + cue (e.g., "~$100M+ ARR (VC-backed)", "Est. $15k–$40k MRR (indie)", "~1,200 reviews (est. $20k+/mo)", or "Not publicly disclosed"). NEVER fabricate fake exact revenue numbers.`,
+    `   - weakness: main user complaint (e.g., expensive, complex setup, built for large teams, outdated UI).`,
+    `   - ourAdvantage: concrete 1-sentence reason a small customer would pick OUR focused Micro-SaaS instead of that competitor.`,
+    `   - url: exact verified URL from the signals above (or official homepage if certain), otherwise "".`,
+    `3. ourAdvantageSummary: 1-2 plain-English sentences explaining our strongest edge vs. all alternatives/spreadsheets combined.`,
+    `4. revenuePotential: realistic solo-founder year-1 revenue goal with clear unit math (e.g., "$3,000–$6,000 MRR (~100–200 shops × $29/mo)"). Do NOT hype unrealistic multi-million targets.`,
+  ].join('\n');
+}
+
 /**
  * Normalize AI-extracted Micro-SaaS ideas, attach verbatim evidence quotes from snippets,
  * and compute the 50-point behavioral validation scorecard.
@@ -51,6 +121,12 @@ export function normalizeExtractedIdeas(rawIdeas, niche, snippets, industry = ''
       willingnessToPayScore +
       soloBuildability;
 
+    const similarProducts = normalizeSimilarProducts(item.similarProducts);
+    const mergedIncumbents =
+      incumbentTools.length > 0
+        ? incumbentTools
+        : similarProducts.map((p) => p.name).slice(0, 4);
+
     return {
       niche: niche.trim(),
       industry: String(industry || '').trim(),
@@ -59,7 +135,10 @@ export function normalizeExtractedIdeas(rawIdeas, niche, snippets, industry = ''
       proposedMicroSaaS: String(item.proposedMicroSaaS || '').trim(),
       monetizationModel: String(item.monetizationModel || 'Subscription ($29/mo)').trim(),
       willingnessToPayScore,
-      incumbentTools,
+      incumbentTools: mergedIncumbents,
+      similarProducts,
+      ourAdvantageSummary: String(item.ourAdvantageSummary || '').trim(),
+      revenuePotential: String(item.revenuePotential || '').trim(),
       evidenceQuotes,
       validationScorecard: {
         painFrequency,

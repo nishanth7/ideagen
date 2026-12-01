@@ -3,6 +3,15 @@ export interface EvidenceQuote {
   quote: string;
 }
 
+export interface SimilarProduct {
+  name: string;
+  pricing: string;
+  estimatedRevenue: string;
+  weakness: string;
+  ourAdvantage: string;
+  url?: string;
+}
+
 export interface ValidationScorecard {
   painFrequency: number;
   workaroundProof: number;
@@ -21,6 +30,10 @@ export interface Idea {
   monetizationModel: string;
   willingnessToPayScore: number;
   incumbentTools?: string[];
+  similarProducts?: SimilarProduct[];
+  ourAdvantageSummary?: string;
+  revenuePotential?: string;
+  competitorsResearchedAt?: string | null;
   evidenceQuotes?: EvidenceQuote[];
   validationScorecard?: ValidationScorecard;
   sourceUrls: string[];
@@ -227,6 +240,16 @@ export interface GenerateOneLinersResponse {
   sourceIdeasAnalyzed: number;
   generatedCount: number;
   oneLiners: OneLinerIdea[];
+  providerUsed?: string;
+  fallbackUsed?: boolean;
+  usage?: GeminiUsage;
+  usageSummary?: UsageSummary;
+}
+
+export interface ResearchCompetitorsResponse {
+  idea: Idea;
+  searchTerm: string;
+  liveSignalsCount: number;
   providerUsed?: string;
   fallbackUsed?: boolean;
   usage?: GeminiUsage;

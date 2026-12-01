@@ -76,6 +76,7 @@ export class AppComponent implements OnInit, OnDestroy {
   readonly isLoadingList = signal(false);
   readonly isScanning = signal(false);
   readonly busyIds = signal<Set<string>>(new Set());
+  readonly researchingIds = signal<Set<string>>(new Set());
   readonly errorMessage = signal<string | null>(null);
   readonly statusMessage = signal<string | null>(null);
 
@@ -809,6 +810,49 @@ export class AppComponent implements OnInit, OnDestroy {
         );
       },
     });
+  }
+
+  isResearchingCompetitors(id: string): boolean {
+    return this.researchingIds().has(id);
+  }
+
+  onResearchCompetitors(id: string): void {
+    if (this.isResearchingCompetitors(id)) return;
+    this.researchingIds.update((prev) => new Set(prev).add(id));
+    this.errorMessage.set(null);
+
+    this.ideaService
+      .researchIdeaCompetitors(id, this.selectedProvider())
+      .subscribe({
+        next: (res) => {
+          this.ideas.update((current) =>
+            current.map((item) => (item._id === res.idea._id ? res.idea : item))
+          );
+          if (res.usageSummary) {
+            this.usageSummary.set(res.usageSummary);
+          }
+          const count = res.idea.similarProducts?.length ?? 0;
+          this.statusMessage.set(
+            `Competitor research complete: found ${count} similar product${count === 1 ? '' : 's'} across ${res.liveSignalsCount} live signals.`
+          );
+          this.expandedTableIdeaId.set(res.idea._id);
+          this.researchingIds.update((prev) => {
+            const next = new Set(prev);
+            next.delete(id);
+            return next;
+          });
+        },
+        error: (err) => {
+          this.researchingIds.update((prev) => {
+            const next = new Set(prev);
+            next.delete(id);
+            return next;
+          });
+          this.errorMessage.set(
+            err?.error?.error || 'Failed to research competitors for this idea.'
+          );
+        },
+      });
   }
 
   onDeleteIdea(id: string): void {

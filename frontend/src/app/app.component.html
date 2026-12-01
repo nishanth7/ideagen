@@ -1099,9 +1099,9 @@
                   <thead>
                     <tr>
                       <th>Score</th>
-                      <th>Problem &amp; Micro-SaaS Pitch</th>
-                      <th>Target Customer</th>
-                      <th>Pricing</th>
+                      <th>Problem, Pitch &amp; Advantage</th>
+                      <th>Similar Products</th>
+                      <th>Pricing &amp; Solo Revenue</th>
                       <th>Niche &amp; Sources</th>
                       <th class="col-actions">Actions</th>
                     </tr>
@@ -1121,18 +1121,56 @@
                         <td class="col-wide">
                           <strong class="table-headline">{{ idea.problemSummary }}</strong>
                           <p class="table-subtext">{{ idea.proposedMicroSaaS }}</p>
-                          @if (idea.validationScorecard || (idea.evidenceQuotes?.length ?? 0) > 0) {
+                          @if (idea.ourAdvantageSummary) {
+                            <p class="table-edge-line"><strong>Our Edge:</strong> {{ idea.ourAdvantageSummary }}</p>
+                          }
+                          <div class="table-inline-btns">
                             <button
                               type="button"
                               class="table-detail-btn"
-                              (click)="toggleTableDetails(idea._id)"
+                              [disabled]="isIdeaBusy(idea._id) || isResearchingCompetitors(idea._id)"
+                              (click)="onResearchCompetitors(idea._id)"
                             >
-                              {{ expandedTableIdeaId() === idea._id ? 'Hide' : 'Scorecard & Evidence' }}
+                              @if (isResearchingCompetitors(idea._id)) {
+                                Researching...
+                              } @else if ((idea.similarProducts?.length ?? 0) > 0 || idea.competitorsResearchedAt) {
+                                Refresh Competitors
+                              } @else {
+                                Find Competitors &amp; Revenue
+                              }
                             </button>
+                            @if (idea.validationScorecard || (idea.evidenceQuotes?.length ?? 0) > 0 || (idea.similarProducts?.length ?? 0) > 0) {
+                              <button
+                                type="button"
+                                class="table-detail-btn"
+                                (click)="toggleTableDetails(idea._id)"
+                              >
+                                {{ expandedTableIdeaId() === idea._id ? 'Hide' : 'Competitors, Scorecard & Evidence' }}
+                              </button>
+                            }
+                          </div>
+                        </td>
+                        <td>
+                          @if ((idea.similarProducts?.length ?? 0) > 0) {
+                            <div class="table-comp-pills">
+                              @for (comp of idea.similarProducts; track comp.name) {
+                                <span class="table-comp-badge" [title]="comp.weakness">
+                                  {{ comp.name }} · {{ comp.pricing }} ({{ comp.estimatedRevenue }})
+                                </span>
+                              }
+                            </div>
+                          } @else {
+                            <span class="table-subtext">{{ idea.targetCustomer }}</span>
                           }
                         </td>
-                        <td>{{ idea.targetCustomer }}</td>
-                        <td>{{ idea.monetizationModel }}</td>
+                        <td>
+                          <div class="table-stack">
+                            <span>{{ idea.monetizationModel }}</span>
+                            @if (idea.revenuePotential) {
+                              <span class="table-rev-tag">{{ idea.revenuePotential }}</span>
+                            }
+                          </div>
+                        </td>
                         <td>
                           <div class="table-stack">
                             <span class="table-niche">{{ idea.niche }}</span>
@@ -1178,6 +1216,28 @@
                         <tr class="table-expanded-row">
                           <td colspan="6">
                             <div class="table-expanded-box">
+                              @if ((idea.similarProducts?.length ?? 0) > 0) {
+                                <div class="table-comp-grid">
+                                  @for (comp of idea.similarProducts; track comp.name) {
+                                    <div class="table-comp-card">
+                                      <div class="table-comp-head">
+                                        @if (comp.url) {
+                                          <a class="table-source-link" [href]="comp.url" target="_blank" rel="noopener noreferrer">{{ comp.name }} &nearr;</a>
+                                        } @else {
+                                          <strong>{{ comp.name }}</strong>
+                                        }
+                                        <span>{{ comp.pricing }} · <strong>{{ comp.estimatedRevenue }}</strong></span>
+                                      </div>
+                                      @if (comp.weakness) {
+                                        <p class="table-subtext"><strong>Gap:</strong> {{ comp.weakness }}</p>
+                                      }
+                                      @if (comp.ourAdvantage) {
+                                        <p class="table-edge-line"><strong>Our Edge:</strong> {{ comp.ourAdvantage }}</p>
+                                      }
+                                    </div>
+                                  }
+                                </div>
+                              }
                               @if (idea.validationScorecard; as sc) {
                                 <div class="table-metrics">
                                   <span>Frequency: <strong>{{ sc.painFrequency }}/10</strong></span>
@@ -1214,8 +1274,10 @@
                     [idea]="idea"
                     [layout]="layoutMode() === 'list' ? 'list' : 'grid'"
                     [isBusy]="isIdeaBusy(idea._id)"
+                    [isResearchingCompetitors]="isResearchingCompetitors(idea._id)"
                     (bookmarkToggle)="onToggleBookmark($event)"
                     (deleteClick)="onDeleteIdea($event)"
+                    (researchCompetitorsClick)="onResearchCompetitors($event)"
                   />
                 }
               </div>

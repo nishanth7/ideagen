@@ -1,11 +1,13 @@
 import {
   distillOneLinerIdeasWithGemini,
   extractMicroSaaSIdeas,
+  researchCompetitorsWithGemini,
   suggestNicheWithGemini,
 } from './geminiService.js';
 import {
   distillOneLinerIdeasWithAntigravityCli,
   extractIdeasWithAntigravityCli,
+  researchCompetitorsWithAntigravityCli,
   resolveAgyBinary,
   suggestNicheWithAntigravityCli,
 } from './antigravityCliService.js';
@@ -146,10 +148,7 @@ export async function suggestDynamicNicheWithProvider(options = {}) {
   }
 }
 
-/**
- * Distill all generated vault ideas into crisp single-line ideas using the configured AI provider.
- */
-export async function distillOneLinerIdeasWithProvider(options = {}) {
+async function runWithProviderFallback(options, geminiFn, agyFn) {
   const { signal } = options;
   const requested = (options.provider || process.env.AI_PROVIDER || 'auto')
     .trim()
@@ -157,28 +156,50 @@ export async function distillOneLinerIdeasWithProvider(options = {}) {
   const provider = VALID_PROVIDERS.has(requested) ? requested : 'auto';
 
   if (provider === 'gemini') {
-    const res = await distillOneLinerIdeasWithGemini(options);
+    const res = await geminiFn(options);
     return { ...res, fallbackUsed: false };
   }
 
   if (provider === 'antigravity-cli') {
-    const res = await distillOneLinerIdeasWithAntigravityCli(options);
+    const res = await agyFn(options);
     return { ...res, fallbackUsed: false };
   }
 
   const caps = getProviderCapabilities();
   if (!caps.gemini.available && caps.antigravityCli.available) {
-    const res = await distillOneLinerIdeasWithAntigravityCli(options);
+    const res = await agyFn(options);
     return { ...res, fallbackUsed: false };
   }
 
   try {
-    const res = await distillOneLinerIdeasWithGemini(options);
+    const res = await geminiFn(options);
     return { ...res, fallbackUsed: false };
   } catch (err) {
     if (err?.name === 'AbortError' || signal?.aborted) throw err;
     if (!caps.antigravityCli.available) throw err;
-    const res = await distillOneLinerIdeasWithAntigravityCli(options);
+    const res = await agyFn(options);
     return { ...res, fallbackUsed: true };
   }
+}
+
+/**
+ * Distill all generated vault ideas into crisp single-line ideas using the configured AI provider.
+ */
+export async function distillOneLinerIdeasWithProvider(options = {}) {
+  return runWithProviderFallback(
+    options,
+    distillOneLinerIdeasWithGemini,
+    distillOneLinerIdeasWithAntigravityCli
+  );
+}
+
+/**
+ * Research similar products, pricing, revenue estimates, and our competitive edge for a specific Idea.
+ */
+export async function researchCompetitorsWithProvider(options = {}) {
+  return runWithProviderFallback(
+    options,
+    researchCompetitorsWithGemini,
+    researchCompetitorsWithAntigravityCli
+  );
 }

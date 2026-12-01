@@ -13,6 +13,7 @@ import {
   IdeasResponse,
   OneLinerIdea,
   OneLinersResponse,
+  ResearchCompetitorsResponse,
   ResearchResponse,
   ScanProgressEvent,
   SearchEngineChoice,
@@ -288,6 +289,16 @@ export class IdeaService {
 
   deleteIdea(id: string): Observable<DeleteIdeaResponse> {
     return this.http.delete<DeleteIdeaResponse>(`${this.apiUrl}/ideas/${id}`);
+  }
+
+  researchIdeaCompetitors(
+    id: string,
+    provider: AiProviderChoice = 'auto'
+  ): Observable<ResearchCompetitorsResponse> {
+    return this.http.post<ResearchCompetitorsResponse>(
+      `${this.apiUrl}/ideas/${id}/competitors`,
+      { provider }
+    );
   }
 
   getOneLiners(options?: { q?: string; bookmarked?: boolean }): Observable<OneLinersResponse> {

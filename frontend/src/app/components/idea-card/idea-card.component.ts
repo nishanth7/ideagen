@@ -12,12 +12,18 @@ import { Idea } from '../../models/idea.model';
 export class IdeaCardComponent {
   @Input({ required: true }) idea!: Idea;
   @Input() isBusy = false;
+  @Input() isResearchingCompetitors = false;
   @Input() layout: 'grid' | 'list' = 'grid';
 
   @Output() bookmarkToggle = new EventEmitter<string>();
   @Output() deleteClick = new EventEmitter<string>();
+  @Output() researchCompetitorsClick = new EventEmitter<string>();
 
   readonly showDetails = signal(false);
+
+  get hasCompetitors(): boolean {
+    return (this.idea.similarProducts?.length ?? 0) > 0;
+  }
 
   get hasScorecard(): boolean {
     return Boolean(this.idea.validationScorecard?.totalScore);
@@ -70,6 +76,12 @@ export class IdeaCardComponent {
   onDelete(): void {
     if (!this.isBusy) {
       this.deleteClick.emit(this.idea._id);
+    }
+  }
+
+  onResearchCompetitors(): void {
+    if (!this.isBusy && !this.isResearchingCompetitors) {
+      this.researchCompetitorsClick.emit(this.idea._id);
     }
   }
 }

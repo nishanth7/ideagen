@@ -1379,6 +1379,70 @@
   font-size: 0.74rem;
   font-weight: 600;
   cursor: pointer;
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+}
+
+.table-inline-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.table-edge-line {
+  margin: 4px 0 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--score-high-text);
+}
+
+.table-rev-tag {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--score-high-text);
+}
+
+.table-comp-pills {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.table-comp-badge {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 10px;
+  background-color: var(--bg-app);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.73rem;
+  line-height: 1.35;
+}
+
+.table-comp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 8px;
+}
+
+.table-comp-card {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.table-comp-head {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 0.78rem;
 }
 
 .table-actions {

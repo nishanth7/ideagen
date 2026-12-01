@@ -1,8 +1,10 @@
 import { GoogleGenAI, Type } from '@google/genai';
 import {
+  buildCompetitorResearchPrompt,
   buildOneLinerPrompt,
   normalizeExtractedIdeas,
   normalizeOneLiners,
+  normalizeSimilarProducts,
 } from './ideaNormalizer.js';
 
 const IDEA_LIST_SCHEMA = {
@@ -31,6 +33,30 @@ const IDEA_LIST_SCHEMA = {
         type: Type.ARRAY,
         items: { type: Type.STRING },
         description: '0 to 3 named existing tools, spreadsheets, or competitors mentioned in the snippets.',
+      },
+      similarProducts: {
+        type: Type.ARRAY,
+        description: '0 to 4 real existing competing products (return [] if only spreadsheets/manual work exist; never invent fake tools).',
+        items: {
+          type: Type.OBJECT,
+          properties: {
+            name: { type: Type.STRING, description: 'Real existing product name.' },
+            pricing: { type: Type.STRING, description: 'Public starting or typical tier pricing.' },
+            estimatedRevenue: { type: Type.STRING, description: 'Honest ballpark scale or public ARR/MRR estimate (never fabricate exact private numbers).' },
+            weakness: { type: Type.STRING, description: 'Key user complaint or limitation of this competitor.' },
+            ourAdvantage: { type: Type.STRING, description: 'Specific edge our Micro-SaaS has over this competitor.' },
+            url: { type: Type.STRING, description: 'Official homepage URL if confident, else "".' },
+          },
+          required: ['name', 'pricing', 'estimatedRevenue', 'weakness', 'ourAdvantage', 'url'],
+        },
+      },
+      ourAdvantageSummary: {
+        type: Type.STRING,
+        description: '1-2 plain-English sentences explaining why customers switch from existing tools/spreadsheets to our app.',
+      },
+      revenuePotential: {
+        type: Type.STRING,
+        description: 'Realistic solo-founder MRR estimate with simple math (e.g., "$3,000-$6,000 MRR (~100-200 customers x $29/mo)").',
       },
       painFrequency: {
         type: Type.INTEGER,
@@ -64,6 +90,9 @@ const IDEA_LIST_SCHEMA = {
       'proposedMicroSaaS',
       'monetizationModel',
       'incumbentTools',
+      'similarProducts',
+      'ourAdvantageSummary',
+      'revenuePotential',
       'painFrequency',
       'workaroundProof',
       'competitorWeakness',
@@ -130,6 +159,8 @@ export async function extractMicroSaaSIdeas(niche, snippets, options = {}) {
     `- Keep proposedMicroSaaS concrete about the exact 2-week MVP tool (e.g., "A simple upload portal with automated SMS/email reminders..."—NO vague buzzwords like "AI co-pilot", "readiness auditor", or "unified platform").`,
     `- SKIP ideas that require government licenses, medical/legal/HIPAA compliance, or deep enterprise IT integrations—focus on simple web apps a solo dev can ship in 2–6 weeks.`,
     `- Each idea MUST solve a DIFFERENT problem and cite DIFFERENT primary sourceUrls.`,
+    `- Include similarProducts: list 0 to 4 REAL existing software products solving this today with their public pricing, honest ballpark scale/revenue (never invent exact private figures), main weakness, and ourAdvantage over each one. Return [] if buyers only use spreadsheets/WhatsApp.`,
+    `- Include ourAdvantageSummary (why buyers pick our tool) and revenuePotential (realistic solo MRR math like "120 users × $29/mo = ~$3.5k MRR").`,
     `- Score HONESTLY (do NOT give everything 8 or 9): give 9-10 ONLY if users mention paying money today or wasting 5+ hrs/week; give 5-7 for moderate pain; give soloBuildability 1-4 if regulated/enterprise.`,
     ...existingNote,
     ``,
@@ -370,6 +401,87 @@ export async function distillOneLinerIdeasWithGemini({
 
   return {
     oneLiners: normalizeOneLiners(parsed, existingOneLiners),
+    usage: {
+      provider: 'gemini',
+      model,
+      promptTokens,
+      outputTokens,
+      thoughtsTokens,
+      totalTokens,
+    },
+  };
+}
+
+const COMPETITOR_RESEARCH_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    similarProducts: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          name: { type: Type.STRING },
+          pricing: { type: Type.STRING },
+          estimatedRevenue: { type: Type.STRING },
+          weakness: { type: Type.STRING },
+          ourAdvantage: { type: Type.STRING },
+          url: { type: Type.STRING },
+        },
+        required: ['name', 'pricing', 'estimatedRevenue', 'weakness', 'ourAdvantage', 'url'],
+      },
+    },
+    ourAdvantageSummary: { type: Type.STRING },
+    revenuePotential: { type: Type.STRING },
+  },
+  required: ['similarProducts', 'ourAdvantageSummary', 'revenuePotential'],
+};
+
+/**
+ * Analyze live competitor signals & market data for a specific Idea via Gemini.
+ */
+export async function researchCompetitorsWithGemini({
+  idea,
+  competitorSnippets = [],
+  signal,
+} = {}) {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey || apiKey === 'your_gemini_api_key_here') {
+    const error = new Error('GEMINI_API_KEY is missing or not configured in .env');
+    error.statusCode = 500;
+    throw error;
+  }
+
+  if (signal?.aborted) {
+    throw createAbortError();
+  }
+
+  const ai = new GoogleGenAI({ apiKey });
+  const model = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+  const prompt = buildCompetitorResearchPrompt({ idea, competitorSnippets });
+
+  const response = await ai.models.generateContent({
+    model,
+    contents: prompt,
+    config: {
+      responseMimeType: 'application/json',
+      responseSchema: COMPETITOR_RESEARCH_SCHEMA,
+      temperature: 0.3,
+      abortSignal: signal,
+    },
+  });
+
+  const parsed = JSON.parse(response.text || '{}');
+  const meta = response.usageMetadata || {};
+  const promptTokens = Number(meta.promptTokenCount) || 0;
+  const outputTokens = Number(meta.candidatesTokenCount) || 0;
+  const thoughtsTokens = Number(meta.thoughtsTokenCount) || 0;
+  const totalTokens =
+    Number(meta.totalTokenCount) || promptTokens + outputTokens + thoughtsTokens;
+
+  return {
+    similarProducts: normalizeSimilarProducts(parsed.similarProducts),
+    ourAdvantageSummary: String(parsed.ourAdvantageSummary || '').trim(),
+    revenuePotential: String(parsed.revenuePotential || '').trim(),
     usage: {
       provider: 'gemini',
       model,

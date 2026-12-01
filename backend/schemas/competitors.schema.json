@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "similarProducts": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 6,
+      "description": "0 to 6 real existing competing products or indie tools found in live search or reliable SaaS market knowledge. Never invent fake product names.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Real competitor app or SaaS name."
+          },
+          "pricing": {
+            "type": "string",
+            "description": "Public pricing tier (e.g., \"From $29/mo\", \"$19-$79/mo\", \"Free / $12/mo\")."
+          },
+          "estimatedRevenue": {
+            "type": "string",
+            "description": "Honest revenue or scale signal (e.g., \"~$50M+ ARR (established)\", \"Est. $10k-$35k MRR (indie)\", \"~1,400 App Store reviews (est. $20k+/mo)\", \"Not publicly disclosed\")."
+          },
+          "weakness": {
+            "type": "string",
+            "description": "Main frustration, pricing barrier, or bloat users complain about."
+          },
+          "ourAdvantage": {
+            "type": "string",
+            "description": "Specific edge our Micro-SaaS offers over this competitor."
+          },
+          "url": {
+            "type": "string",
+            "description": "Verified product, App Store, WordPress, or source URL from the snippets (or empty string \"\")."
+          }
+        },
+        "required": ["name", "pricing", "estimatedRevenue", "weakness", "ourAdvantage", "url"],
+        "additionalProperties": false
+      }
+    },
+    "ourAdvantageSummary": {
+      "type": "string",
+      "description": "Clear 1-2 sentence plain-English explanation of our app's strongest competitive advantage and why buyers switch."
+    },
+    "revenuePotential": {
+      "type": "string",
+      "description": "Realistic solo-developer revenue potential with transparent math (e.g. \"$4,000-$8,000 MRR (~150-250 customers x $29/mo)\")."
+    }
+  },
+  "required": ["similarProducts", "ourAdvantageSummary", "revenuePotential"],
+  "additionalProperties": false
+}

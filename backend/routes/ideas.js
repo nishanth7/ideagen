@@ -14,7 +14,9 @@ import {
   distillOneLinerIdeasWithProvider,
   extractIdeasWithProvider,
   getProviderCapabilities,
+  researchCompetitorsWithProvider,
 } from '../services/aiProviderService.js';
+import { gatherLiveCompetitorSignals } from '../services/competitorResearchService.js';
 import { filterDuplicateIdeas } from '../services/ideaDedupeService.js';
 import {
   getAutoRadarHistory,
@@ -495,6 +497,63 @@ router.patch('/ideas/:id/bookmark', async (req, res, next) => {
     await idea.save();
 
     return res.json({ idea });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * POST /api/ideas/:id/competitors
+ * Runs live competitor discovery (App Store, WordPress, HN, Reddit) + AI synthesis
+ * to populate similarProducts (pricing + revenue), ourAdvantageSummary, and revenuePotential.
+ */
+router.post('/ideas/:id/competitors', async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ error: 'Invalid idea ID.' });
+    }
+
+    const idea = await Idea.findById(id);
+    if (!idea) {
+      return res.status(404).json({ error: 'Idea not found.' });
+    }
+
+    const requestedProvider =
+      typeof req.body?.provider === 'string' ? req.body.provider.trim() : 'auto';
+
+    const { searchTerm, snippets } = await gatherLiveCompetitorSignals(idea.toObject());
+    const aiResult = await researchCompetitorsWithProvider({
+      idea: idea.toObject(),
+      competitorSnippets: snippets,
+      provider: requestedProvider,
+    });
+
+    idea.similarProducts = aiResult.similarProducts;
+    if (aiResult.ourAdvantageSummary) {
+      idea.ourAdvantageSummary = aiResult.ourAdvantageSummary;
+    }
+    if (aiResult.revenuePotential) {
+      idea.revenuePotential = aiResult.revenuePotential;
+    }
+    if (aiResult.similarProducts.length > 0 && (!idea.incumbentTools || idea.incumbentTools.length === 0)) {
+      idea.incumbentTools = aiResult.similarProducts.map((p) => p.name).slice(0, 4);
+    }
+    idea.competitorsResearchedAt = new Date();
+    await idea.save();
+
+    await recordUsage({ geminiUsage: aiResult.usage });
+    const usageSummary = await buildUsageSummary();
+
+    return res.json({
+      idea,
+      searchTerm,
+      liveSignalsCount: snippets.length,
+      providerUsed: aiResult.usage?.provider,
+      fallbackUsed: Boolean(aiResult.fallbackUsed),
+      usage: aiResult.usage,
+      usageSummary,
+    });
   } catch (err) {
     return next(err);
   }

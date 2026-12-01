@@ -27,12 +27,84 @@
   }
 
   <div class="monetization-row">
-    <span class="monetization-label">Pricing &amp; Model</span>
-    <span class="monetization-value">{{ idea.monetizationModel }}</span>
+    <div class="monetization-top">
+      <div>
+        <span class="monetization-label">Pricing &amp; Model</span>
+        <span class="monetization-value">{{ idea.monetizationModel }}</span>
+      </div>
+      @if (idea.revenuePotential) {
+        <div class="revenue-target-chip">
+          <span class="monetization-label">Est. Solo Revenue</span>
+          <span class="revenue-value">{{ idea.revenuePotential }}</span>
+        </div>
+      }
+    </div>
+    @if (idea.ourAdvantageSummary) {
+      <div class="advantage-callout">
+        <span class="advantage-tag">Our Edge</span>
+        <p>{{ idea.ourAdvantageSummary }}</p>
+      </div>
+    }
   </div>
 
-  @if (hasDetails) {
-    <div class="details-toggle-row">
+  @if (hasCompetitors) {
+    <section class="competitors-box" aria-label="Similar products comparison">
+      <div class="competitors-header">
+        <span class="competitors-title">
+          Similar Products ({{ idea.similarProducts!.length }})
+        </span>
+      </div>
+      <div class="competitors-list">
+        @for (comp of idea.similarProducts; track comp.name) {
+          <div class="competitor-item">
+            <div class="competitor-head">
+              @if (comp.url) {
+                <a class="comp-name-link" [href]="comp.url" target="_blank" rel="noopener noreferrer">
+                  {{ comp.name }} &nearr;
+                </a>
+              } @else {
+                <strong class="comp-name">{{ comp.name }}</strong>
+              }
+              <div class="comp-pills">
+                <span class="comp-pill price">{{ comp.pricing }}</span>
+                <span class="comp-pill rev">{{ comp.estimatedRevenue }}</span>
+              </div>
+            </div>
+            @if (comp.weakness) {
+              <p class="comp-detail"><strong>Gap:</strong> {{ comp.weakness }}</p>
+            }
+            @if (comp.ourAdvantage) {
+              <p class="comp-edge"><strong>Our Edge:</strong> {{ comp.ourAdvantage }}</p>
+            }
+          </div>
+        }
+      </div>
+    </section>
+  } @else if (idea.competitorsResearchedAt) {
+    <div class="no-competitors-note">
+      <strong>No direct SaaS found:</strong> Buyers currently rely on spreadsheets or manual workarounds.
+    </div>
+  }
+
+  <div class="details-toggle-row">
+    <button
+      type="button"
+      class="details-toggle-btn research-comp-btn"
+      [disabled]="isBusy || isResearchingCompetitors"
+      (click)="onResearchCompetitors()"
+    >
+      <span>
+        @if (isResearchingCompetitors) {
+          Researching Competitors...
+        } @else if (hasCompetitors || idea.competitorsResearchedAt) {
+          Refresh Competitors &amp; Revenue
+        } @else {
+          Find Similar Products &amp; Revenue
+        }
+      </span>
+    </button>
+
+    @if (hasDetails) {
       <button
         type="button"
         class="details-toggle-btn"
@@ -58,9 +130,10 @@
           />
         </svg>
       </button>
-    </div>
+    }
+  </div>
 
-    @if (showDetails()) {
+  @if (hasDetails && showDetails()) {
       <div class="details-drawer">
         @if (idea.validationScorecard; as sc) {
           <div class="scorecard-grid">
@@ -101,7 +174,6 @@
         }
       </div>
     }
-  }
 
   @if (idea.sourceUrls.length > 0) {
     <div class="sources-row" aria-label="Evidence sources">
