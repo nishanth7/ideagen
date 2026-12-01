@@ -3,6 +3,7 @@ import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular
 import { FormsModule } from '@angular/forms';
 import { IdeaCardComponent } from './components/idea-card/idea-card.component';
 import { IdeaSkeletonComponent } from './components/idea-skeleton/idea-skeleton.component';
+import { ServerStatusComponent } from './components/server-status/server-status.component';
 import { TavilyCardComponent } from './components/tavily-card/tavily-card.component';
 import {
   AiProviderChoice,
@@ -30,6 +31,7 @@ export type LayoutMode = 'grid' | 'list' | 'table';
     FormsModule,
     IdeaCardComponent,
     IdeaSkeletonComponent,
+    ServerStatusComponent,
     TavilyCardComponent,
   ],
   templateUrl: './app.component.html',
@@ -92,6 +94,7 @@ export class AppComponent implements OnInit, OnDestroy {
   readonly layoutMode = signal<LayoutMode>(this.resolveInitialLayout());
   readonly showMobileOptions = signal(false);
   readonly expandedTableIdeaId = signal<string | null>(null);
+  readonly showServerPanel = signal(this.readServerPanelPreference());
 
   private providerManuallyPicked = false;
   private searchEngineManuallyPicked = false;
@@ -598,6 +601,25 @@ export class AppComponent implements OnInit, OnDestroy {
 
   toggleMobileOptions(): void {
     this.showMobileOptions.update((v) => !v);
+  }
+
+  toggleServerPanel(): void {
+    const next = !this.showServerPanel();
+    this.showServerPanel.set(next);
+    try {
+      localStorage.setItem('painpoint-radar-server-panel', String(next));
+    } catch {
+      // Ignore storage failures
+    }
+  }
+
+  private readServerPanelPreference(): boolean {
+    try {
+      const saved = localStorage.getItem('painpoint-radar-server-panel');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
   }
 
   toggleTableDetails(id: string): void {

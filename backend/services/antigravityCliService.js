@@ -114,6 +114,47 @@ function extractIdeasFromCliPayload(payload) {
   return null;
 }
 
+let cachedAutoModel = undefined;
+
+function resolveAgyModel(agyBin) {
+  const configured = process.env.AGY_MODEL?.trim();
+  if (configured) return configured;
+
+  if (cachedAutoModel !== undefined) {
+    return cachedAutoModel;
+  }
+
+  try {
+    const out = execFileSync(agyBin, ['models'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 8000,
+    });
+    const ids = out
+      .split(/\r?\n/)
+      .map((line) => line.trim().split(/\s+/)[0])
+      .filter(Boolean);
+
+    const preferredOrder = [
+      'gemini-3.8-flash-low',
+      'gemini-3.8-flash-medium',
+      'gemini-4-hydrogen-low',
+      'gemini-4-hydrogen-medium',
+    ];
+    for (const candidate of preferredOrder) {
+      if (ids.includes(candidate)) {
+        cachedAutoModel = candidate;
+        return cachedAutoModel;
+      }
+    }
+    cachedAutoModel = ids[0] || null;
+  } catch {
+    cachedAutoModel = null;
+  }
+
+  return cachedAutoModel;
+}
+
 async function runAgyPrompt({ promptInstruction, schemaPath, signal }) {
   if (signal?.aborted) {
     throw createAbortError();
@@ -130,7 +171,7 @@ async function runAgyPrompt({ promptInstruction, schemaPath, signal }) {
     throw error;
   }
 
-  const agyModel = process.env.AGY_MODEL?.trim() || 'gemini-3.8-flash-low';
+  const agyModel = resolveAgyModel(agyBin);
   const args = [
     '-p',
     promptInstruction,
@@ -139,9 +180,10 @@ async function runAgyPrompt({ promptInstruction, schemaPath, signal }) {
     '--json-schema',
     schemaPath,
     '--disable-slash-commands',
-    '--model',
-    agyModel,
   ];
+  if (agyModel) {
+    args.push('--model', agyModel);
+  }
 
   const envelope = await new Promise((resolve, reject) => {
     const child = spawn(agyBin, args, {
@@ -237,7 +279,7 @@ async function runAgyPrompt({ promptInstruction, schemaPath, signal }) {
     envelope,
     usage: {
       provider: 'antigravity-cli',
-      model: agyModel,
+      model: agyModel || 'antigravity-cli',
       promptTokens,
       outputTokens,
       thoughtsTokens,

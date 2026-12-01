@@ -31,7 +31,7 @@ export function getProviderCapabilities() {
     antigravityCli: {
       available: Boolean(agyPath),
       binaryPath: agyPath,
-      model: process.env.AGY_MODEL || 'gemini-3.8-flash-low',
+      model: process.env.AGY_MODEL || 'auto',
     },
   };
 }

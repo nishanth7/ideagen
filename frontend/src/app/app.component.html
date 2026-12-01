@@ -2,50 +2,62 @@
   <!-- Viewing Area: Top ~35% of viewport -->
   <header class="viewing-area">
     <div class="top-utility-bar">
-      @if (authRequired() && authenticated()) {
+      <div class="utility-left">
+        @if (!authChecking() && (!authRequired() || authenticated())) {
+          <app-server-status
+            mode="pill"
+            [expanded]="showServerPanel()"
+            (toggleExpand)="toggleServerPanel()"
+          />
+        }
+      </div>
+
+      <div class="utility-right">
+        @if (authRequired() && authenticated()) {
+          <button
+            type="button"
+            class="theme-toggle-pill lock-pill"
+            (click)="onLockApp()"
+            aria-label="Lock PainPoint Radar"
+          >
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <rect x="5" y="11" width="14" height="10" rx="3" stroke="currentColor" stroke-width="1.8" />
+              <path d="M8 11V7a4 4 0 1 1 8 0v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+            </svg>
+            <span>Lock</span>
+          </button>
+        }
+
         <button
           type="button"
-          class="theme-toggle-pill lock-pill"
-          (click)="onLockApp()"
-          aria-label="Lock PainPoint Radar"
+          class="theme-toggle-pill"
+          (click)="themeService.toggle()"
+          [attr.aria-label]="themeService.isDark() ? 'Switch to Light Mode' : 'Switch to Dark Mode'"
         >
-          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <rect x="5" y="11" width="14" height="10" rx="3" stroke="currentColor" stroke-width="1.8" />
-            <path d="M8 11V7a4 4 0 1 1 8 0v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-          </svg>
-          <span>Lock</span>
+          @if (themeService.isDark()) {
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="12" cy="12" r="4.5" stroke="currentColor" stroke-width="1.8" />
+              <path
+                d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+              />
+            </svg>
+            <span>Light Mode</span>
+          } @else {
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M20.4 14.8A8.5 8.5 0 0 1 9.2 3.6a8.5 8.5 0 1 0 11.2 11.2z"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linejoin="round"
+              />
+            </svg>
+            <span>Dark Mode</span>
+          }
         </button>
-      }
-
-      <button
-        type="button"
-        class="theme-toggle-pill"
-        (click)="themeService.toggle()"
-        [attr.aria-label]="themeService.isDark() ? 'Switch to Light Mode' : 'Switch to Dark Mode'"
-      >
-        @if (themeService.isDark()) {
-          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <circle cx="12" cy="12" r="4.5" stroke="currentColor" stroke-width="1.8" />
-            <path
-              d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-            />
-          </svg>
-          <span>Light Mode</span>
-        } @else {
-          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path
-              d="M20.4 14.8A8.5 8.5 0 0 1 9.2 3.6a8.5 8.5 0 1 0 11.2 11.2z"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linejoin="round"
-            />
-          </svg>
-          <span>Dark Mode</span>
-        }
-      </button>
+      </div>
     </div>
 
     <div class="hero-copy">
@@ -95,6 +107,14 @@
   } @else {
     <!-- Interaction Area: Bottom ~65% of viewport -->
     <main class="interaction-area">
+      @if (showServerPanel()) {
+        <app-server-status
+          mode="panel"
+          [expanded]="showServerPanel()"
+          (toggleExpand)="toggleServerPanel()"
+        />
+      }
+
       <section class="control-panel" aria-label="Market research controls">
         <form class="search-pill-form" (ngSubmit)="onScanSubmit()">
           <div class="search-icon" aria-hidden="true">

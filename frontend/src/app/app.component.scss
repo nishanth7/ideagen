@@ -19,10 +19,18 @@
 .top-utility-bar {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
   padding-top: 4px;
+}
+
+.utility-left,
+.utility-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .theme-toggle-pill {

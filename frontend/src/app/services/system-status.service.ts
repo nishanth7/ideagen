@@ -4,6 +4,7 @@ import {
   StreamConnectionState,
   SystemMetricsSnapshot,
 } from '../models/system-metrics.model';
+import { getStoredAuthToken } from './auth.interceptor';
 
 const MAX_HISTORY_POINTS = 30;
 
@@ -30,7 +31,11 @@ export class SystemStatusService implements OnDestroy {
     }
 
     this.connectionState.set('connecting');
-    const source = new EventSource(`${this.apiUrl}/stream`);
+    const token = getStoredAuthToken();
+    const streamUrl = token
+      ? `${this.apiUrl}/stream?token=${encodeURIComponent(token)}`
+      : `${this.apiUrl}/stream`;
+    const source = new EventSource(streamUrl);
     this.eventSource = source;
 
     source.onopen = () => {
