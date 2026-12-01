@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
 import { Idea } from '../models/Idea.js';
+import { OneLinerIdea } from '../models/OneLinerIdea.js';
 import { TavilyResult } from '../models/TavilyResult.js';
 import { UsageStat } from '../models/UsageStat.js';
 import { getTavilyAccountUsage } from '../services/tavilyService.js';
@@ -10,6 +11,7 @@ import {
   searchPainPointsWithEngine,
 } from '../services/searchProviderService.js';
 import {
+  distillOneLinerIdeasWithProvider,
   extractIdeasWithProvider,
   getProviderCapabilities,
 } from '../services/aiProviderService.js';
@@ -608,6 +610,148 @@ router.get('/auto-radar/history', async (req, res, next) => {
   try {
     const history = await getAutoRadarHistory(req.query.limit);
     return res.json({ history });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * GET /api/one-liners
+ * Lists persisted AI-distilled single-line ideas with optional ?q= and ?bookmarked=true.
+ */
+router.get('/one-liners', async (req, res, next) => {
+  try {
+    const filter = {};
+    const { q, bookmarked } = req.query;
+
+    if (bookmarked === 'true') {
+      filter.isBookmarked = true;
+    }
+
+    if (typeof q === 'string' && q.trim()) {
+      const escaped = q.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = { $regex: escaped, $options: 'i' };
+      filter.$or = [
+        { oneLiner: regex },
+        { niche: regex },
+        { industry: regex },
+        { targetBuyer: regex },
+        { whyNow: regex },
+      ];
+    }
+
+    const oneLiners = await OneLinerIdea.find(filter)
+      .sort({ viabilityScore: -1, createdAt: -1 })
+      .limit(100)
+      .lean();
+
+    return res.json({ oneLiners });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * POST /api/one-liners/generate
+ * Synthesizes all generated vault ideas into crisp single-line Micro-SaaS ideas via AI.
+ */
+router.post('/one-liners/generate', async (req, res, next) => {
+  try {
+    const focus = typeof req.body?.focus === 'string' ? req.body.focus.trim() : '';
+    const starredOnly = req.body?.starredOnly === true;
+    const requestedProvider =
+      typeof req.body?.provider === 'string' ? req.body.provider.trim() : 'auto';
+
+    const ideaFilter = starredOnly ? { isBookmarked: true } : {};
+    const ideas = await Idea.find(ideaFilter)
+      .sort({ 'validationScorecard.totalScore': -1, willingnessToPayScore: -1, createdAt: -1 })
+      .limit(80)
+      .lean();
+
+    if (ideas.length === 0) {
+      return res.status(400).json({
+        error: starredOnly
+          ? 'No starred ideas found to distill. Star some ideas or switch to All Ideas.'
+          : 'No generated ideas in the vault yet. Run a scan first.',
+      });
+    }
+
+    const existingOneLiners = await OneLinerIdea.find()
+      .sort({ createdAt: -1 })
+      .limit(40)
+      .select('oneLiner')
+      .lean();
+
+    const result = await distillOneLinerIdeasWithProvider({
+      provider: requestedProvider,
+      ideas,
+      existingOneLiners,
+      focus,
+    });
+
+    const saved =
+      result.oneLiners.length > 0
+        ? await OneLinerIdea.insertMany(result.oneLiners)
+        : [];
+
+    await recordUsage({ geminiUsage: result.usage });
+    const usageSummary = await buildUsageSummary();
+
+    return res.status(201).json({
+      sourceIdeasAnalyzed: ideas.length,
+      generatedCount: saved.length,
+      oneLiners: saved,
+      providerUsed: result.usage?.provider || requestedProvider,
+      fallbackUsed: Boolean(result.fallbackUsed),
+      usage: result.usage,
+      usageSummary,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * PATCH /api/one-liners/:id/bookmark
+ * Toggles isBookmarked on a single-line idea.
+ */
+router.patch('/one-liners/:id/bookmark', async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ error: 'Invalid one-liner ID.' });
+    }
+
+    const item = await OneLinerIdea.findById(id);
+    if (!item) {
+      return res.status(404).json({ error: 'Single-line idea not found.' });
+    }
+
+    item.isBookmarked = !item.isBookmarked;
+    await item.save();
+    return res.json({ oneLiner: item });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * DELETE /api/one-liners/:id
+ * Deletes a single-line idea.
+ */
+router.delete('/one-liners/:id', async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ error: 'Invalid one-liner ID.' });
+    }
+
+    const deleted = await OneLinerIdea.findByIdAndDelete(id);
+    if (!deleted) {
+      return res.status(404).json({ error: 'Single-line idea not found.' });
+    }
+
+    return res.json({ deletedId: id });
   } catch (err) {
     return next(err);
   }

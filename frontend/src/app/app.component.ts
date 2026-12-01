@@ -11,6 +11,7 @@ import {
   AutoRadarStatus,
   DiscoveryModeChoice,
   Idea,
+  OneLinerIdea,
   ScanProgressEvent,
   ScanUsage,
   SearchEngineChoice,
@@ -20,7 +21,7 @@ import {
 import { IdeaService } from './services/idea.service';
 import { ThemeService } from './services/theme.service';
 
-export type VaultTab = 'all' | 'starred' | 'tavily';
+export type VaultTab = 'all' | 'starred' | 'one-liners' | 'tavily';
 export type LayoutMode = 'grid' | 'list' | 'table';
 
 @Component({
@@ -95,6 +96,12 @@ export class AppComponent implements OnInit, OnDestroy {
   readonly showMobileOptions = signal(false);
   readonly expandedTableIdeaId = signal<string | null>(null);
   readonly showServerPanel = signal(this.readServerPanelPreference());
+
+  // Single-Line Ideas state
+  readonly oneLiners = signal<OneLinerIdea[]>([]);
+  readonly oneLinerFocus = signal('');
+  readonly oneLinerStarredOnly = signal(false);
+  readonly isGeneratingOneLiners = signal(false);
 
   private providerManuallyPicked = false;
   private searchEngineManuallyPicked = false;
@@ -218,6 +225,7 @@ export class AppComponent implements OnInit, OnDestroy {
 
   private loadWorkspaceData(): void {
     this.loadIdeas(true);
+    this.loadOneLiners();
     this.loadTavilyResults();
     this.loadUsage();
     this.loadAutoRadar();
@@ -292,6 +300,8 @@ export class AppComponent implements OnInit, OnDestroy {
     this.vaultSearchDebounce = setTimeout(() => {
       if (this.activeTab() === 'tavily') {
         this.loadTavilyResults();
+      } else if (this.activeTab() === 'one-liners') {
+        this.loadOneLiners();
       } else {
         this.loadIdeas(true);
       }
@@ -584,9 +594,99 @@ export class AppComponent implements OnInit, OnDestroy {
     this.expandedTableIdeaId.set(null);
     if (tab === 'tavily') {
       this.loadTavilyResults();
+    } else if (tab === 'one-liners') {
+      this.loadOneLiners();
     } else {
       this.loadIdeas(true);
     }
+  }
+
+  loadOneLiners(): void {
+    this.ideaService.getOneLiners({ q: this.vaultSearch() }).subscribe({
+      next: ({ oneLiners }) => {
+        this.oneLiners.set(oneLiners);
+      },
+      error: () => {
+        // Keep silent if backend is unreachable
+      },
+    });
+  }
+
+  onGenerateOneLiners(): void {
+    if (this.isGeneratingOneLiners()) return;
+    this.isGeneratingOneLiners.set(true);
+    this.errorMessage.set(null);
+    this.statusMessage.set(null);
+
+    this.ideaService
+      .generateOneLiners({
+        focus: this.oneLinerFocus(),
+        starredOnly: this.oneLinerStarredOnly(),
+        provider: this.selectedProvider(),
+      })
+      .subscribe({
+        next: (res) => {
+          this.isGeneratingOneLiners.set(false);
+          this.oneLiners.update((current) => [...res.oneLiners, ...current]);
+          if (res.usageSummary) {
+            this.usageSummary.set(res.usageSummary);
+          } else {
+            this.loadUsage();
+          }
+          this.statusMessage.set(
+            `Distilled ${res.generatedCount} single-line Micro-SaaS ideas from ${res.sourceIdeasAnalyzed} vault ideas.`
+          );
+        },
+        error: (err) => {
+          this.isGeneratingOneLiners.set(false);
+          this.errorMessage.set(
+            err?.error?.error || 'Failed to synthesize single-line ideas.'
+          );
+        },
+      });
+  }
+
+  onToggleOneLinerBookmark(id: string): void {
+    this.setBusy(id, true);
+    this.ideaService.toggleOneLinerBookmark(id).subscribe({
+      next: ({ oneLiner: updated }) => {
+        this.oneLiners.update((list) =>
+          list.map((item) => (item._id === updated._id ? updated : item))
+        );
+        this.setBusy(id, false);
+      },
+      error: (err) => {
+        this.setBusy(id, false);
+        this.errorMessage.set(
+          err?.error?.error || 'Failed to update bookmark.'
+        );
+      },
+    });
+  }
+
+  onDeleteOneLiner(id: string): void {
+    this.setBusy(id, true);
+    this.ideaService.deleteOneLiner(id).subscribe({
+      next: ({ deletedId }) => {
+        this.oneLiners.update((list) =>
+          list.filter((item) => item._id !== deletedId)
+        );
+        this.setBusy(id, false);
+      },
+      error: (err) => {
+        this.setBusy(id, false);
+        this.errorMessage.set(
+          err?.error?.error || 'Failed to delete single-line idea.'
+        );
+      },
+    });
+  }
+
+  onResearchOneLiner(item: OneLinerIdea): void {
+    const query = (item.niche || item.targetBuyer || item.oneLiner).trim();
+    if (!query || this.isScanning()) return;
+    this.nicheQuery.set(query);
+    this.runScan(query);
   }
 
   setLayoutMode(mode: LayoutMode): void {

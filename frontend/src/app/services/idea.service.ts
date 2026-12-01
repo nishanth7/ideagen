@@ -9,7 +9,10 @@ import {
   AutoRadarStatus,
   DeleteIdeaResponse,
   DiscoveryModeChoice,
+  GenerateOneLinersResponse,
   IdeasResponse,
+  OneLinerIdea,
+  OneLinersResponse,
   ResearchResponse,
   ScanProgressEvent,
   SearchEngineChoice,
@@ -279,6 +282,39 @@ export class IdeaService {
 
   deleteIdea(id: string): Observable<DeleteIdeaResponse> {
     return this.http.delete<DeleteIdeaResponse>(`${this.apiUrl}/ideas/${id}`);
+  }
+
+  getOneLiners(options?: { q?: string; bookmarked?: boolean }): Observable<OneLinersResponse> {
+    let params = new HttpParams();
+    if (options?.q?.trim()) {
+      params = params.set('q', options.q.trim());
+    }
+    if (options?.bookmarked) {
+      params = params.set('bookmarked', 'true');
+    }
+    return this.http.get<OneLinersResponse>(`${this.apiUrl}/one-liners`, { params });
+  }
+
+  generateOneLiners(payload: {
+    focus?: string;
+    starredOnly?: boolean;
+    provider?: AiProviderChoice;
+  }): Observable<GenerateOneLinersResponse> {
+    return this.http.post<GenerateOneLinersResponse>(
+      `${this.apiUrl}/one-liners/generate`,
+      payload
+    );
+  }
+
+  toggleOneLinerBookmark(id: string): Observable<{ oneLiner: OneLinerIdea }> {
+    return this.http.patch<{ oneLiner: OneLinerIdea }>(
+      `${this.apiUrl}/one-liners/${id}/bookmark`,
+      {}
+    );
+  }
+
+  deleteOneLiner(id: string): Observable<DeleteIdeaResponse> {
+    return this.http.delete<DeleteIdeaResponse>(`${this.apiUrl}/one-liners/${id}`);
   }
 
   private parseSseFrame(frame: string): { event: string; data: unknown } | null {

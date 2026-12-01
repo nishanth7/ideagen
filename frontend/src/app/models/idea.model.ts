@@ -204,3 +204,31 @@ export interface AuthLoginResponse {
   authenticated: boolean;
   token: string | null;
 }
+
+export interface OneLinerIdea {
+  _id: string;
+  oneLiner: string;
+  niche: string;
+  industry: string;
+  targetBuyer: string;
+  monetizationHook: string;
+  viabilityScore: number;
+  whyNow: string;
+  sourceIdeaCount: number;
+  isBookmarked: boolean;
+  createdAt: string;
+}
+
+export interface OneLinersResponse {
+  oneLiners: OneLinerIdea[];
+}
+
+export interface GenerateOneLinersResponse {
+  sourceIdeasAnalyzed: number;
+  generatedCount: number;
+  oneLiners: OneLinerIdea[];
+  providerUsed?: string;
+  fallbackUsed?: boolean;
+  usage?: GeminiUsage;
+  usageSummary?: UsageSummary;
+}

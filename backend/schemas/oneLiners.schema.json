@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "oneLiners": {
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "properties": {
+          "oneLiner": {
+            "type": "string",
+            "description": "Ultra-crisp single-sentence Micro-SaaS idea pitch (max ~140 chars) combining target buyer, core automation, and outcome."
+          },
+          "niche": {
+            "type": "string",
+            "description": "Short 2-3 word searchable niche keyword for running deeper live web research."
+          },
+          "industry": {
+            "type": "string",
+            "description": "Industry sector label."
+          },
+          "targetBuyer": {
+            "type": "string",
+            "description": "Short buyer role (2-5 words)."
+          },
+          "monetizationHook": {
+            "type": "string",
+            "description": "Concise pricing anchor (e.g. \"$39/mo\", \"$99/mo per clinic\")."
+          },
+          "viabilityScore": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "description": "Overall Micro-SaaS viability score from 1 to 10."
+          },
+          "whyNow": {
+            "type": "string",
+            "description": "Short 1-sentence synthesis of why the source ideas validate this pitch."
+          },
+          "sourceIdeaCount": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Count of generated vault ideas that contributed to or support this one-liner."
+          }
+        },
+        "required": [
+          "oneLiner",
+          "niche",
+          "industry",
+          "targetBuyer",
+          "monetizationHook",
+          "viabilityScore",
+          "whyNow",
+          "sourceIdeaCount"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["oneLiners"],
+  "additionalProperties": false
+}

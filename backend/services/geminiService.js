@@ -1,5 +1,9 @@
 import { GoogleGenAI, Type } from '@google/genai';
-import { normalizeExtractedIdeas } from './ideaNormalizer.js';
+import {
+  buildOneLinerPrompt,
+  normalizeExtractedIdeas,
+  normalizeOneLiners,
+} from './ideaNormalizer.js';
 
 const IDEA_LIST_SCHEMA = {
   type: Type.ARRAY,
@@ -277,6 +281,94 @@ export async function suggestNicheWithGemini({
   return {
     niche,
     rationale: String(parsed.rationale || 'High-intent workflow bottleneck spotted in live threads.').trim(),
+    usage: {
+      provider: 'gemini',
+      model,
+      promptTokens,
+      outputTokens,
+      thoughtsTokens,
+      totalTokens,
+    },
+  };
+}
+
+const ONE_LINER_LIST_SCHEMA = {
+  type: Type.ARRAY,
+  description: '6 to 15 crisp, non-overlapping single-line Micro-SaaS ideas.',
+  items: {
+    type: Type.OBJECT,
+    properties: {
+      oneLiner: { type: Type.STRING },
+      niche: { type: Type.STRING },
+      industry: { type: Type.STRING },
+      targetBuyer: { type: Type.STRING },
+      monetizationHook: { type: Type.STRING },
+      viabilityScore: { type: Type.INTEGER },
+      whyNow: { type: Type.STRING },
+      sourceIdeaCount: { type: Type.INTEGER },
+    },
+    required: [
+      'oneLiner',
+      'niche',
+      'industry',
+      'targetBuyer',
+      'monetizationHook',
+      'viabilityScore',
+      'whyNow',
+      'sourceIdeaCount',
+    ],
+  },
+};
+
+/**
+ * Distill all generated vault ideas into crisp single-line Micro-SaaS pitches via Gemini.
+ */
+export async function distillOneLinerIdeasWithGemini({
+  ideas = [],
+  existingOneLiners = [],
+  focus = '',
+  signal,
+} = {}) {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey || apiKey === 'your_gemini_api_key_here') {
+    const error = new Error('GEMINI_API_KEY is missing or not configured in .env');
+    error.statusCode = 500;
+    throw error;
+  }
+
+  if (signal?.aborted) {
+    throw createAbortError();
+  }
+
+  const ai = new GoogleGenAI({ apiKey });
+  const model = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+  const prompt = buildOneLinerPrompt({ ideas, existingOneLiners, focus });
+
+  const response = await ai.models.generateContent({
+    model,
+    contents: prompt,
+    config: {
+      responseMimeType: 'application/json',
+      responseSchema: ONE_LINER_LIST_SCHEMA,
+      temperature: 0.4,
+      abortSignal: signal,
+    },
+  });
+
+  const parsed = JSON.parse(response.text || '[]');
+  if (!Array.isArray(parsed) || parsed.length === 0) {
+    throw new Error('Gemini did not return any single-line ideas.');
+  }
+
+  const meta = response.usageMetadata || {};
+  const promptTokens = Number(meta.promptTokenCount) || 0;
+  const outputTokens = Number(meta.candidatesTokenCount) || 0;
+  const thoughtsTokens = Number(meta.thoughtsTokenCount) || 0;
+  const totalTokens =
+    Number(meta.totalTokenCount) || promptTokens + outputTokens + thoughtsTokens;
+
+  return {
+    oneLiners: normalizeOneLiners(parsed, existingOneLiners),
     usage: {
       provider: 'gemini',
       model,

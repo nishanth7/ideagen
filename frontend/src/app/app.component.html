@@ -502,6 +502,18 @@
               type="button"
               role="tab"
               class="tab-pill"
+              [class.active]="activeTab() === 'one-liners'"
+              [attr.aria-selected]="activeTab() === 'one-liners'"
+              (click)="setTab('one-liners')"
+            >
+              <span>Single-Line Ideas</span>
+              <span class="tab-count">{{ oneLiners().length }}</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              class="tab-pill"
               [class.active]="activeTab() === 'tavily'"
               [attr.aria-selected]="activeTab() === 'tavily'"
               (click)="setTab('tavily')"
@@ -553,7 +565,7 @@
             aria-label="Filter saved ideas or search results"
           />
 
-          @if (activeTab() !== 'tavily') {
+          @if (activeTab() === 'all' || activeTab() === 'starred') {
             <div class="vault-filter-controls">
               <div class="interval-pills">
                 @for (opt of scoreFilterOptions; track opt.value) {
@@ -689,6 +701,9 @@
                 @case ('starred') {
                   Starred Vault
                 }
+                @case ('one-liners') {
+                  Single-Line AI Ideas
+                }
                 @case ('tavily') {
                   Live Search &amp; Review Threads
                 }
@@ -698,10 +713,16 @@
               }
             </h2>
             <span class="section-count">
-              @if (activeTab() === 'tavily') {
-                {{ tavilyResults().length }} {{ tavilyResults().length === 1 ? 'thread' : 'threads' }}
-              } @else {
-                {{ totalIdeasCount() }} {{ totalIdeasCount() === 1 ? 'opportunity' : 'opportunities' }}
+              @switch (activeTab()) {
+                @case ('tavily') {
+                  {{ tavilyResults().length }} {{ tavilyResults().length === 1 ? 'thread' : 'threads' }}
+                }
+                @case ('one-liners') {
+                  {{ oneLiners().length }} {{ oneLiners().length === 1 ? 'one-liner' : 'one-liners' }}
+                }
+                @default {
+                  {{ totalIdeasCount() }} {{ totalIdeasCount() === 1 ? 'opportunity' : 'opportunities' }}
+                }
               }
             </span>
           </div>
@@ -755,7 +776,213 @@
           </div>
         </div>
 
-        @if (activeTab() === 'tavily') {
+        @if (activeTab() === 'one-liners') {
+          <div class="oneliner-distiller-card">
+            <form class="oneliner-form" (ngSubmit)="onGenerateOneLiners()">
+              <input
+                type="text"
+                class="vault-search-input"
+                name="oneLinerFocus"
+                [ngModel]="oneLinerFocus()"
+                (ngModelChange)="oneLinerFocus.set($event)"
+                placeholder="Optional AI research angle (e.g. B2B under $50/mo, Healthcare, Quick MVPs)..."
+                [disabled]="isGeneratingOneLiners()"
+                aria-label="Single-line idea research focus"
+              />
+
+              <div class="interval-pills">
+                <button
+                  type="button"
+                  class="interval-pill"
+                  [class.active]="!oneLinerStarredOnly()"
+                  [disabled]="isGeneratingOneLiners()"
+                  (click)="oneLinerStarredOnly.set(false)"
+                >
+                  All Ideas
+                </button>
+                <button
+                  type="button"
+                  class="interval-pill"
+                  [class.active]="oneLinerStarredOnly()"
+                  [disabled]="isGeneratingOneLiners()"
+                  (click)="oneLinerStarredOnly.set(true)"
+                >
+                  Starred Only
+                </button>
+              </div>
+
+              <button
+                type="submit"
+                class="scan-btn"
+                [disabled]="isGeneratingOneLiners()"
+              >
+                {{ isGeneratingOneLiners() ? 'Distilling...' : 'Generate One-Liners with AI' }}
+              </button>
+            </form>
+          </div>
+
+          @if (isGeneratingOneLiners() && oneLiners().length === 0) {
+            <div [ngClass]="layoutMode() === 'list' ? 'ideas-list' : 'ideas-grid'">
+              @for (slot of skeletonSlots; track slot) {
+                <app-idea-skeleton />
+              }
+            </div>
+          } @else if (oneLiners().length === 0) {
+            <div class="empty-state-card">
+              <h3>No single-line ideas distilled yet</h3>
+              <p>
+                Click <strong>Generate One-Liners with AI</strong> above to synthesize all your generated ideas into crisp, scannable one-line Micro-SaaS pitches.
+              </p>
+            </div>
+          } @else if (layoutMode() === 'table') {
+            <div class="table-card-wrapper">
+              <table class="oneui-table">
+                <thead>
+                  <tr>
+                    <th>Score</th>
+                    <th>Single-Line Pitch &amp; Why Now</th>
+                    <th>Buyer &amp; Niche</th>
+                    <th>Pricing</th>
+                    <th>Merged</th>
+                    <th class="col-actions">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (item of oneLiners(); track item._id) {
+                    <tr [class.is-busy]="isIdeaBusy(item._id)">
+                      <td class="col-nowrap">
+                        <span
+                          class="table-score-pill"
+                          [ngClass]="item.viabilityScore >= 8 ? 'score-high' : item.viabilityScore >= 5 ? 'score-mid' : 'score-low'"
+                        >
+                          {{ item.viabilityScore }}/10
+                        </span>
+                      </td>
+                      <td class="col-wide">
+                        <strong class="table-headline">{{ item.oneLiner }}</strong>
+                        @if (item.whyNow) {
+                          <p class="table-subtext">{{ item.whyNow }}</p>
+                        }
+                      </td>
+                      <td>
+                        <div class="table-stack">
+                          <span class="table-niche">{{ item.targetBuyer }}</span>
+                          @if (item.niche) {
+                            <span class="table-industry">{{ item.niche }}</span>
+                          }
+                        </div>
+                      </td>
+                      <td>{{ item.monetizationHook }}</td>
+                      <td class="col-nowrap">{{ item.sourceIdeaCount }} ideas</td>
+                      <td class="col-actions">
+                        <div class="table-actions">
+                          <button
+                            type="button"
+                            class="table-detail-btn"
+                            [disabled]="isScanning() || isIdeaBusy(item._id)"
+                            (click)="onResearchOneLiner(item)"
+                            title="Run live Scan Market on this niche"
+                          >
+                            Research
+                          </button>
+                          <button
+                            type="button"
+                            class="table-icon-btn star"
+                            [class.active]="item.isBookmarked"
+                            [disabled]="isIdeaBusy(item._id)"
+                            (click)="onToggleOneLinerBookmark(item._id)"
+                            aria-label="Star single-line idea"
+                          >
+                            &#9733;
+                          </button>
+                          <button
+                            type="button"
+                            class="table-icon-btn delete"
+                            [disabled]="isIdeaBusy(item._id)"
+                            (click)="onDeleteOneLiner(item._id)"
+                            aria-label="Delete single-line idea"
+                          >
+                            &times;
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else {
+            <div [ngClass]="layoutMode() === 'list' ? 'ideas-list' : 'ideas-grid'">
+              @for (item of oneLiners(); track item._id) {
+                <article class="oneliner-card" [class.is-busy]="isIdeaBusy(item._id)">
+                  <div class="oneliner-top">
+                    <div class="oneliner-badges">
+                      <span
+                        class="table-score-pill"
+                        [ngClass]="item.viabilityScore >= 8 ? 'score-high' : item.viabilityScore >= 5 ? 'score-mid' : 'score-low'"
+                      >
+                        {{ item.viabilityScore }}/10
+                      </span>
+                      @if (item.industry) {
+                        <span class="niche-chip-static">{{ item.industry }}</span>
+                      }
+                      @if (item.niche) {
+                        <span class="niche-chip-static accent">{{ item.niche }}</span>
+                      }
+                      <span class="niche-chip-static">{{ item.sourceIdeaCount }} source ideas</span>
+                    </div>
+                  </div>
+
+                  <p class="oneliner-pitch">{{ item.oneLiner }}</p>
+
+                  @if (item.whyNow) {
+                    <p class="oneliner-why">{{ item.whyNow }}</p>
+                  }
+
+                  <div class="oneliner-footer">
+                    <div class="oneliner-meta">
+                      <span><strong>Buyer:</strong> {{ item.targetBuyer || 'SMB' }}</span>
+                      <span>&middot;</span>
+                      <span><strong>Pricing:</strong> {{ item.monetizationHook }}</span>
+                    </div>
+
+                    <div class="oneliner-actions">
+                      <button
+                        type="button"
+                        class="research-niche-btn"
+                        [disabled]="isScanning() || isIdeaBusy(item._id)"
+                        (click)="onResearchOneLiner(item)"
+                      >
+                        Research Deeper
+                      </button>
+                      <button
+                        type="button"
+                        class="table-icon-btn star"
+                        [class.active]="item.isBookmarked"
+                        [disabled]="isIdeaBusy(item._id)"
+                        (click)="onToggleOneLinerBookmark(item._id)"
+                        aria-label="Star single-line idea"
+                        title="Star / Unstar"
+                      >
+                        &#9733;
+                      </button>
+                      <button
+                        type="button"
+                        class="table-icon-btn delete"
+                        [disabled]="isIdeaBusy(item._id)"
+                        (click)="onDeleteOneLiner(item._id)"
+                        aria-label="Delete single-line idea"
+                        title="Delete"
+                      >
+                        &times;
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              }
+            </div>
+          }
+        } @else if (activeTab() === 'tavily') {
           @if (isScanning() && tavilyResults().length === 0) {
             <div [ngClass]="layoutMode() === 'list' ? 'ideas-list' : 'ideas-grid'">
               @for (slot of skeletonSlots; track slot) {

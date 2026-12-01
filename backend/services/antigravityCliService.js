@@ -3,11 +3,16 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { normalizeExtractedIdeas } from './ideaNormalizer.js';
+import {
+  buildOneLinerPrompt,
+  normalizeExtractedIdeas,
+  normalizeOneLiners,
+} from './ideaNormalizer.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SCHEMA_PATH = path.resolve(__dirname, '../schemas/ideas.schema.json');
 const NICHE_SCHEMA_PATH = path.resolve(__dirname, '../schemas/nicheSuggestion.schema.json');
+const ONE_LINERS_SCHEMA_PATH = path.resolve(__dirname, '../schemas/oneLiners.schema.json');
 
 function createAbortError() {
   const error = new Error('Scan stopped by user.');
@@ -393,6 +398,61 @@ export async function suggestNicheWithAntigravityCli({
   return {
     niche,
     rationale: String(parsed?.rationale || 'High-intent workflow bottleneck spotted in live threads.').trim(),
+    usage,
+  };
+}
+
+/**
+ * Distill all generated vault ideas into crisp single-line Micro-SaaS pitches via Antigravity CLI (`agy`).
+ */
+export async function distillOneLinerIdeasWithAntigravityCli({
+  ideas = [],
+  existingOneLiners = [],
+  focus = '',
+  signal,
+} = {}) {
+  const promptInstruction = [
+    `Do NOT run shell commands or inspect workspace files; analyze ONLY the generated ideas listed below.`,
+    buildOneLinerPrompt({ ideas, existingOneLiners, focus }),
+  ].join('\n');
+
+  const { envelope, usage } = await runAgyPrompt({
+    promptInstruction,
+    schemaPath: ONE_LINERS_SCHEMA_PATH,
+    signal,
+  });
+
+  let rawList = null;
+  if (Array.isArray(envelope?.structured_output?.oneLiners)) {
+    rawList = envelope.structured_output.oneLiners;
+  } else if (Array.isArray(envelope?.structured_output)) {
+    rawList = envelope.structured_output;
+  } else if (typeof envelope?.response === 'string') {
+    const cleaned = envelope.response.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+    const lines = cleaned.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).reverse();
+    for (const line of lines) {
+      try {
+        const parsed = JSON.parse(line);
+        if (Array.isArray(parsed?.oneLiners)) {
+          rawList = parsed.oneLiners;
+          break;
+        }
+        if (Array.isArray(parsed)) {
+          rawList = parsed;
+          break;
+        }
+      } catch {
+        // Continue
+      }
+    }
+  }
+
+  if (!Array.isArray(rawList) || rawList.length === 0) {
+    throw new Error('Antigravity CLI did not return structured single-line ideas.');
+  }
+
+  return {
+    oneLiners: normalizeOneLiners(rawList, existingOneLiners),
     usage,
   };
 }

@@ -178,6 +178,7 @@ Then in GitHub (**Settings -> Webhooks -> Add webhook**):
 - `DELETE /api/ideas/:id` — Deletes an idea from MongoDB.
 - `GET /api/tavily-results` — Returns saved raw Tavily search results sorted newest-first (supports `?niche=...`).
 - `DELETE /api/tavily-results/:id` — Deletes a saved Tavily search result.
+- `GET /api/one-liners` & `POST /api/one-liners/generate` — Lists and AI-synthesizes crisp single-line Micro-SaaS ideas distilled from all generated vault ideas.
 - `GET /api/auto-radar` — Returns Auto-Radar autonomous scheduler config and live status.
 - `PATCH /api/auto-radar` — Toggles `enabled`, or updates `intervalMinutes`, `niches` watchlist, and `provider`.
 - `POST /api/auto-radar/run-now` — Immediately triggers the next Auto-Radar watchlist niche.

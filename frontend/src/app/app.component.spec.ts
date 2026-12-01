@@ -32,6 +32,7 @@ describe('AppComponent', () => {
       totalPages: 1,
       hasMore: false,
     });
+    httpMock.expectOne('/api/one-liners').flush({ oneLiners: [] });
     httpMock.expectOne('/api/tavily-results').flush({ results: [] });
     httpMock.expectOne('/api/usage').flush({
       tracked: {

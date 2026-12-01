@@ -73,3 +73,75 @@ export function normalizeExtractedIdeas(rawIdeas, niche, snippets, industry = ''
     };
   });
 }
+
+export function buildOneLinerPrompt({ ideas = [], existingOneLiners = [], focus = '' }) {
+  const ideaLines = ideas
+    .slice(0, 75)
+    .map((idea, i) => {
+      const score = idea.validationScorecard?.totalScore
+        ? `${idea.validationScorecard.totalScore}/50`
+        : `${idea.willingnessToPayScore}/10`;
+      const sector = idea.industry ? `${idea.industry} / ${idea.niche}` : idea.niche;
+      return `[${i + 1}] (${sector} | ${score}) Buyer: ${idea.targetCustomer} | Pain: ${idea.problemSummary} | Pitch: ${idea.proposedMicroSaaS} | Price: ${idea.monetizationModel}`;
+    })
+    .join('\n')
+    .slice(0, 14000);
+
+  const existingLines = existingOneLiners
+    .slice(0, 25)
+    .map((o) => `- ${o.oneLiner}`)
+    .join('\n');
+
+  return [
+    `You are an expert Micro-SaaS portfolio strategist.`,
+    `Research and synthesize the generated ideas below into 6 to 15 crisp, non-overlapping SINGLE-LINE Micro-SaaS pitches.`,
+    focus?.trim()
+      ? `Focus Filter / Research Angle: "${focus.trim()}". Prioritize ideas matching this angle.`
+      : `Prioritize the highest-urgency, most buildable, and distinct B2B/prosumer opportunities across different industries.`,
+    ``,
+    `Rules:`,
+    `- Each oneLiner MUST be 1 crisp sentence (max ~140 chars) clearly stating WHO it is for, WHAT it automates/solves, and the pricing/outcome.`,
+    `- Merge overlapping ideas from the vault into one stronger one-liner and set sourceIdeaCount accurately.`,
+    `- Keep niche short (2-3 words) so the user can launch deeper live web research on it with 1 click.`,
+    existingLines
+      ? `\nExisting One-Liners (DO NOT repeat or rephrase these):\n${existingLines}`
+      : ``,
+    ``,
+    `Generated Vault Ideas (${ideas.length} total, showing top ${Math.min(75, ideas.length)}):`,
+    ideaLines,
+  ]
+    .filter((line) => line !== undefined)
+    .join('\n');
+}
+
+export function normalizeOneLiners(rawList = [], existingOneLiners = []) {
+  const existingSet = new Set(
+    existingOneLiners.map((o) => String(o.oneLiner || '').toLowerCase().trim())
+  );
+
+  const normalized = [];
+  const seen = new Set();
+
+  for (const item of rawList.slice(0, 20)) {
+    const oneLiner = String(item?.oneLiner || '').trim();
+    if (oneLiner.length < 18) continue;
+
+    const key = oneLiner.toLowerCase();
+    if (seen.has(key) || existingSet.has(key)) continue;
+    seen.add(key);
+
+    normalized.push({
+      oneLiner,
+      niche: String(item?.niche || '').trim(),
+      industry: String(item?.industry || '').trim(),
+      targetBuyer: String(item?.targetBuyer || '').trim(),
+      monetizationHook: String(item?.monetizationHook || '$29/mo').trim(),
+      viabilityScore: clampScore(item?.viabilityScore, 7),
+      whyNow: String(item?.whyNow || '').trim(),
+      sourceIdeaCount: Math.max(1, Math.round(Number(item?.sourceIdeaCount) || 1)),
+      isBookmarked: false,
+    });
+  }
+
+  return normalized;
+}
