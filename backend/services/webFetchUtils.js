@@ -101,7 +101,6 @@ export function isRetryableError(err) {
  */
 export async function withRetry(fn, { retries = 2, baseDelayMs = 800, signal, shouldRetry = isRetryableError } = {}) {
   let attempt = 0;
-  // eslint-disable-next-line no-constant-condition
   while (true) {
     try {
       return await fn(attempt);
@@ -174,10 +173,7 @@ export function withStackExchangeKey(url) {
 /**
  * GET a JSON URL with timeout, retry on 429/5xx, and TTL caching.
  */
-export async function fetchJsonSafe(
-  url,
-  { signal, timeoutMs = 8500, headers = {}, retries = 1, cache = true } = {}
-) {
+export async function fetchJsonSafe(url, { signal, timeoutMs = 8500, headers = {}, retries = 1, cache = true } = {}) {
   if (cache) {
     const cached = readCache(url);
     if (cached !== undefined) return cached;

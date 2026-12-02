@@ -6,184 +6,205 @@
   </div>
 } @else if (ideas.length > 0) {
   @if (layout === 'table') {
-  <div class="table-card-wrapper">
-    <table class="oneui-table">
-      <thead>
-        <tr>
-          <th>Score</th>
-          <th>Problem, Pitch &amp; Advantage</th>
-          <th>Similar Products</th>
-          <th>Pricing &amp; Solo Revenue</th>
-          <th>Niche &amp; Sources</th>
-          <th class="col-actions">Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (idea of ideas; track idea._id) {
-          <tr [class.is-busy]="ws.isIdeaBusy(idea._id)">
-            <td class="col-nowrap">
-              <span class="table-score-pill" [ngClass]="ws.getScoreClass(idea)">
-                @if (idea.validationScorecard; as sc) {
-                  {{ sc.totalScore }}/50
-                } @else {
-                  {{ idea.willingnessToPayScore }}/10
-                }
-              </span>
-            </td>
-            <td class="col-wide">
-              <strong class="table-headline">{{ idea.problemSummary }}</strong>
-              <p class="table-subtext">{{ idea.proposedMicroSaaS }}</p>
-              @if (idea.ourAdvantageSummary) {
-                <p class="table-edge-line"><strong>Our Edge:</strong> {{ idea.ourAdvantageSummary }}</p>
-              }
-              <div class="table-inline-btns">
-                <button
-                  type="button"
-                  class="table-detail-btn"
-                  [disabled]="ws.isIdeaBusy(idea._id) || ws.isResearchingCompetitors(idea._id)"
-                  (click)="ws.researchCompetitors(idea._id)"
-                >
-                  @if (ws.isResearchingCompetitors(idea._id)) {
-                    Researching...
-                  } @else if ((idea.similarProducts?.length ?? 0) > 0 || idea.competitorsResearchedAt) {
-                    Refresh Competitors
+    <div class="table-card-wrapper">
+      <table class="oneui-table">
+        <thead>
+          <tr>
+            <th>Score</th>
+            <th>Problem, Pitch &amp; Advantage</th>
+            <th>Similar Products</th>
+            <th>Pricing &amp; Solo Revenue</th>
+            <th>Niche &amp; Sources</th>
+            <th class="col-actions">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (idea of ideas; track idea._id) {
+            <tr [class.is-busy]="ws.isIdeaBusy(idea._id)">
+              <td class="col-nowrap">
+                <span class="table-score-pill" [ngClass]="ws.getScoreClass(idea)">
+                  @if (idea.validationScorecard; as sc) {
+                    {{ sc.totalScore }}/50
                   } @else {
-                    Find Competitors &amp; Revenue
+                    {{ idea.willingnessToPayScore }}/10
                   }
-                </button>
-                @if (idea.validationScorecard || (idea.evidenceQuotes?.length ?? 0) > 0 || (idea.similarProducts?.length ?? 0) > 0) {
+                </span>
+              </td>
+              <td class="col-wide">
+                <strong class="table-headline">{{ idea.problemSummary }}</strong>
+                <p class="table-subtext">{{ idea.proposedMicroSaaS }}</p>
+                @if (idea.ourAdvantageSummary) {
+                  <p class="table-edge-line"><strong>Our Edge:</strong> {{ idea.ourAdvantageSummary }}</p>
+                }
+                <div class="table-inline-btns">
                   <button
                     type="button"
                     class="table-detail-btn"
-                    (click)="ws.toggleTableDetails(idea._id)"
+                    [disabled]="ws.isIdeaBusy(idea._id) || ws.isResearchingCompetitors(idea._id)"
+                    (click)="ws.researchCompetitors(idea._id)"
                   >
-                    {{ ws.expandedTableIdeaId() === idea._id ? 'Hide' : 'Competitors, Scorecard & Evidence' }}
+                    @if (ws.isResearchingCompetitors(idea._id)) {
+                      Researching...
+                    } @else if ((idea.similarProducts?.length ?? 0) > 0 || idea.competitorsResearchedAt) {
+                      Refresh Competitors
+                    } @else {
+                      Find Competitors &amp; Revenue
+                    }
                   </button>
-                }
-              </div>
-            </td>
-            <td>
-              @if ((idea.similarProducts?.length ?? 0) > 0) {
-                <div class="table-comp-pills">
-                  @for (comp of idea.similarProducts; track comp.name) {
-                    <span class="table-comp-badge" [title]="comp.weakness">
-                      {{ comp.name }} · {{ comp.pricing }} ({{ comp.estimatedRevenue }})
-                    </span>
-                  }
-                </div>
-              } @else {
-                <span class="table-subtext">{{ idea.targetCustomer }}</span>
-              }
-            </td>
-            <td>
-              <div class="table-stack">
-                <span>{{ idea.monetizationModel }}</span>
-                @if (idea.revenuePotential) {
-                  <span class="table-rev-tag">{{ idea.revenuePotential }}</span>
-                }
-              </div>
-            </td>
-            <td>
-              <div class="table-stack">
-                <span class="table-niche">{{ idea.niche }}</span>
-                @if (idea.industry) {
-                  <span class="table-industry">{{ idea.industry }}</span>
-                }
-                @if ((idea.sourcePlatforms?.length ?? 0) > 0) {
-                  <span class="table-industry">
-                    {{ idea.researchDepth === 'standard' ? 'Fast' : 'Deep' }} · {{ idea.sourcePlatforms!.join(' · ') }}
-                  </span>
-                }
-                <div class="table-sources">
-                  @for (url of idea.sourceUrls; track url) {
-                    <a class="table-source-link" [href]="url" target="_blank" rel="noopener noreferrer" (click)="ws.ideaSourceClicked(idea._id, url)">
-                      {{ ws.formatSourceLabel(url) }} &nearr;
-                    </a>
-                  }
-                </div>
-              </div>
-            </td>
-            <td class="col-actions">
-              <div class="table-actions">
-                <button
-                  type="button"
-                  class="table-icon-btn star"
-                  [class.active]="idea.isBookmarked"
-                  [disabled]="ws.isIdeaBusy(idea._id)"
-                  (click)="ws.toggleBookmark(idea._id)"
-                  [attr.aria-label]="idea.isBookmarked ? 'Unstar idea' : 'Star idea'"
-                  title="Star / Unstar"
-                >
-                  &#9733;
-                </button>
-                <button
-                  type="button"
-                  class="table-icon-btn delete"
-                  [disabled]="ws.isIdeaBusy(idea._id)"
-                  (click)="ws.requestDelete(idea._id)"
-                  aria-label="Delete idea"
-                  title="Delete"
-                >
-                  &times;
-                </button>
-              </div>
-            </td>
-          </tr>
-          @if (ws.expandedTableIdeaId() === idea._id) {
-            <tr class="table-expanded-row">
-              <td colspan="6">
-                <div class="table-expanded-box">
-                  @if ((idea.similarProducts?.length ?? 0) > 0) {
-                    <div class="table-comp-grid">
-                      @for (comp of idea.similarProducts; track comp.name) {
-                        <div class="table-comp-card">
-                          <div class="table-comp-head">
-                            @if (comp.url) {
-                              <a class="table-source-link" [href]="comp.url" target="_blank" rel="noopener noreferrer">{{ comp.name }} &nearr;</a>
-                            } @else {
-                              <strong>{{ comp.name }}</strong>
-                            }
-                            <span>{{ comp.pricing }} · <strong>{{ comp.estimatedRevenue }}</strong></span>
-                          </div>
-                          @if (comp.weakness) {
-                            <p class="table-subtext"><strong>Gap:</strong> {{ comp.weakness }}</p>
-                          }
-                          @if (comp.ourAdvantage) {
-                            <p class="table-edge-line"><strong>Our Edge:</strong> {{ comp.ourAdvantage }}</p>
-                          }
-                        </div>
-                      }
-                    </div>
-                  }
-                  @if (idea.validationScorecard; as sc) {
-                    <div class="table-metrics">
-                      <span>Frequency: <strong>{{ sc.painFrequency }}/10</strong></span>
-                      <span>Workaround: <strong>{{ sc.workaroundProof }}/10</strong></span>
-                      <span>Competitor Gap: <strong>{{ sc.competitorWeakness }}/10</strong></span>
-                      <span>WTP: <strong>{{ idea.willingnessToPayScore }}/10</strong></span>
-                      <span>Buildability: <strong>{{ sc.soloBuildability }}/10</strong></span>
-                    </div>
-                  }
-                  @if ((idea.evidenceQuotes?.length ?? 0) > 0) {
-                    <div class="table-quotes">
-                      @for (ev of idea.evidenceQuotes; track ev.url) {
-                        <div class="table-quote-item">
-                          “{{ ev.quote }}”
-                          <a [href]="ev.url" target="_blank" rel="noopener noreferrer">
-                            {{ ws.formatSourceLabel(ev.url) }} &nearr;
-                          </a>
-                        </div>
-                      }
-                    </div>
+                  @if (
+                    idea.validationScorecard ||
+                    (idea.evidenceQuotes?.length ?? 0) > 0 ||
+                    (idea.similarProducts?.length ?? 0) > 0
+                  ) {
+                    <button type="button" class="table-detail-btn" (click)="ws.toggleTableDetails(idea._id)">
+                      {{ ws.expandedTableIdeaId() === idea._id ? 'Hide' : 'Competitors, Scorecard & Evidence' }}
+                    </button>
                   }
                 </div>
               </td>
+              <td>
+                @if ((idea.similarProducts?.length ?? 0) > 0) {
+                  <div class="table-comp-pills">
+                    @for (comp of idea.similarProducts; track comp.name) {
+                      <span class="table-comp-badge" [title]="comp.weakness">
+                        {{ comp.name }} · {{ comp.pricing }} ({{ comp.estimatedRevenue }})
+                      </span>
+                    }
+                  </div>
+                } @else {
+                  <span class="table-subtext">{{ idea.targetCustomer }}</span>
+                }
+              </td>
+              <td>
+                <div class="table-stack">
+                  <span>{{ idea.monetizationModel }}</span>
+                  @if (idea.revenuePotential) {
+                    <span class="table-rev-tag">{{ idea.revenuePotential }}</span>
+                  }
+                </div>
+              </td>
+              <td>
+                <div class="table-stack">
+                  <span class="table-niche">{{ idea.niche }}</span>
+                  @if (idea.industry) {
+                    <span class="table-industry">{{ idea.industry }}</span>
+                  }
+                  @if ((idea.sourcePlatforms?.length ?? 0) > 0) {
+                    <span class="table-industry">
+                      {{ idea.researchDepth === 'standard' ? 'Fast' : 'Deep' }} ·
+                      {{ idea.sourcePlatforms!.join(' · ') }}
+                    </span>
+                  }
+                  <div class="table-sources">
+                    @for (url of idea.sourceUrls; track url) {
+                      <a
+                        class="table-source-link"
+                        [href]="url"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        (click)="ws.ideaSourceClicked(idea._id, url)"
+                      >
+                        {{ ws.formatSourceLabel(url) }} &nearr;
+                      </a>
+                    }
+                  </div>
+                </div>
+              </td>
+              <td class="col-actions">
+                <div class="table-actions">
+                  <button
+                    type="button"
+                    class="table-icon-btn star"
+                    [class.active]="idea.isBookmarked"
+                    [disabled]="ws.isIdeaBusy(idea._id)"
+                    (click)="ws.toggleBookmark(idea._id)"
+                    [attr.aria-label]="idea.isBookmarked ? 'Unstar idea' : 'Star idea'"
+                    title="Star / Unstar"
+                  >
+                    &#9733;
+                  </button>
+                  <button
+                    type="button"
+                    class="table-icon-btn delete"
+                    [disabled]="ws.isIdeaBusy(idea._id)"
+                    (click)="ws.requestDelete(idea._id)"
+                    aria-label="Delete idea"
+                    title="Delete"
+                  >
+                    &times;
+                  </button>
+                </div>
+              </td>
             </tr>
+            @if (ws.expandedTableIdeaId() === idea._id) {
+              <tr class="table-expanded-row">
+                <td colspan="6">
+                  <div class="table-expanded-box">
+                    @if ((idea.similarProducts?.length ?? 0) > 0) {
+                      <div class="table-comp-grid">
+                        @for (comp of idea.similarProducts; track comp.name) {
+                          <div class="table-comp-card">
+                            <div class="table-comp-head">
+                              @if (comp.url) {
+                                <a class="table-source-link" [href]="comp.url" target="_blank" rel="noopener noreferrer"
+                                  >{{ comp.name }} &nearr;</a
+                                >
+                              } @else {
+                                <strong>{{ comp.name }}</strong>
+                              }
+                              <span
+                                >{{ comp.pricing }} · <strong>{{ comp.estimatedRevenue }}</strong></span
+                              >
+                            </div>
+                            @if (comp.weakness) {
+                              <p class="table-subtext"><strong>Gap:</strong> {{ comp.weakness }}</p>
+                            }
+                            @if (comp.ourAdvantage) {
+                              <p class="table-edge-line"><strong>Our Edge:</strong> {{ comp.ourAdvantage }}</p>
+                            }
+                          </div>
+                        }
+                      </div>
+                    }
+                    @if (idea.validationScorecard; as sc) {
+                      <div class="table-metrics">
+                        <span
+                          >Frequency: <strong>{{ sc.painFrequency }}/10</strong></span
+                        >
+                        <span
+                          >Workaround: <strong>{{ sc.workaroundProof }}/10</strong></span
+                        >
+                        <span
+                          >Competitor Gap: <strong>{{ sc.competitorWeakness }}/10</strong></span
+                        >
+                        <span
+                          >WTP: <strong>{{ idea.willingnessToPayScore }}/10</strong></span
+                        >
+                        <span
+                          >Buildability: <strong>{{ sc.soloBuildability }}/10</strong></span
+                        >
+                      </div>
+                    }
+                    @if ((idea.evidenceQuotes?.length ?? 0) > 0) {
+                      <div class="table-quotes">
+                        @for (ev of idea.evidenceQuotes; track ev.url) {
+                          <div class="table-quote-item">
+                            “{{ ev.quote }}”
+                            <a [href]="ev.url" target="_blank" rel="noopener noreferrer">
+                              {{ ws.formatSourceLabel(ev.url) }} &nearr;
+                            </a>
+                          </div>
+                        }
+                      </div>
+                    }
+                  </div>
+                </td>
+              </tr>
+            }
           }
-        }
-      </tbody>
-    </table>
-  </div>
+        </tbody>
+      </table>
+    </div>
   } @else {
     <div [ngClass]="layout === 'list' ? 'ideas-list' : 'ideas-grid'">
       @for (idea of ideas; track idea._id) {

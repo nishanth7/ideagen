@@ -128,12 +128,18 @@ export function buildNicheSuggestionPrompt({
     ``,
     `Already Discovered Ideas (avoid overlap):`,
     topIdeas.length
-      ? topIdeas.slice(0, 6).map((i) => `- ${i.niche}: ${i.problemSummary}`).join('\n')
+      ? topIdeas
+          .slice(0, 6)
+          .map((i) => `- ${i.niche}: ${i.problemSummary}`)
+          .join('\n')
       : '- None yet',
     ``,
     `Live Practitioner Threads Spotted Right Now:`,
     trendingTitles.length
-      ? trendingTitles.slice(0, 12).map((t) => `- ${t}`).join('\n')
+      ? trendingTitles
+          .slice(0, 12)
+          .map((t) => `- ${t}`)
+          .join('\n')
       : `- ${targetIndustry || 'Small business workflows'}`,
   ].join('\n');
 }
@@ -170,16 +176,14 @@ export function buildIdeaVerificationPrompt({ ideas = [] }) {
 export function buildCompetitorResearchPrompt({ idea, competitorSnippets = [] }) {
   const snippetsText = competitorSnippets.length
     ? competitorSnippets
-        .map(
-          (s, idx) =>
-            `[${idx + 1}] (${s.source}) ${s.name}${s.url ? ` | URL: ${s.url}` : ''}\n${s.summary}`
-        )
+        .map((s, idx) => `[${idx + 1}] (${s.source}) ${s.name}${s.url ? ` | URL: ${s.url}` : ''}\n${s.summary}`)
         .join('\n\n')
     : 'No matching competitor listings were returned by live search.';
 
-  const knownTools = Array.isArray(idea?.incumbentTools) && idea.incumbentTools.length
-    ? idea.incumbentTools.join(', ')
-    : 'None listed yet';
+  const knownTools =
+    Array.isArray(idea?.incumbentTools) && idea.incumbentTools.length
+      ? idea.incumbentTools.join(', ')
+      : 'None listed yet';
 
   return [
     `You are a careful Micro-SaaS market analyst helping a solo developer evaluate competition and realistic revenue.`,
@@ -242,8 +246,10 @@ export function buildOneLinerPrompt({ ideas = [], existingOneLiners = [], focus 
     `- Each oneLiner MUST be 1 crisp sentence (max ~140 chars): [Who it's for] + [What simple tool does] + [Why they pay].`,
     `- Score honestly (reserve 9-10 for standout simple, high-demand ideas; score hard/obscure ideas lower).`,
     `- Keep niche short (2-3 words) so the user can launch deeper live web research on it with 1 click.`,
-    preferenceGuidance ? `
-${preferenceGuidance}` : ``,
+    preferenceGuidance
+      ? `
+${preferenceGuidance}`
+      : ``,
     existingLines ? `\nExisting One-Liners (DO NOT repeat or rephrase these):\n${existingLines}` : ``,
     ``,
     `Generated Vault Ideas (${ideas.length} total, showing top ${Math.min(75, ideas.length)}):`,
@@ -273,10 +279,18 @@ export function normalizeSimilarProducts(rawList = []) {
 
     cleaned.push({
       name: name.slice(0, 80),
-      pricing: String(item?.pricing || 'Unknown').trim().slice(0, 80),
-      estimatedRevenue: String(item?.estimatedRevenue || 'Not publicly disclosed').trim().slice(0, 110),
-      weakness: String(item?.weakness || '').trim().slice(0, 200),
-      ourAdvantage: String(item?.ourAdvantage || '').trim().slice(0, 220),
+      pricing: String(item?.pricing || 'Unknown')
+        .trim()
+        .slice(0, 80),
+      estimatedRevenue: String(item?.estimatedRevenue || 'Not publicly disclosed')
+        .trim()
+        .slice(0, 110),
+      weakness: String(item?.weakness || '')
+        .trim()
+        .slice(0, 200),
+      ourAdvantage: String(item?.ourAdvantage || '')
+        .trim()
+        .slice(0, 220),
       url,
     });
   }
@@ -284,7 +298,8 @@ export function normalizeSimilarProducts(rawList = []) {
   return cleaned;
 }
 
-const GENERIC_WORKAROUNDS = /^(spreadsheets?|excel|google sheets|email|whatsapp|pen and paper|paper|manual( work)?|notebooks?|text messages?|sms)$/i;
+const GENERIC_WORKAROUNDS =
+  /^(spreadsheets?|excel|google sheets|email|whatsapp|pen and paper|paper|manual( work)?|notebooks?|text messages?|sms)$/i;
 
 /**
  * Keep only incumbent tools that are actually named in the evidence (hallucination guard).
@@ -394,9 +409,7 @@ export function normalizeExtractedIdeas(rawIdeas, niche, snippets, industry = ''
       })
       .filter(Boolean);
 
-    const sourcePlatforms = [
-      ...new Set(cited.map((s) => s.platform || inferPlatformFromUrl(s.url, s.query))),
-    ];
+    const sourcePlatforms = [...new Set(cited.map((s) => s.platform || inferPlatformFromUrl(s.url, s.query)))];
 
     const rawTools = Array.isArray(item.incumbentTools)
       ? [...new Set(item.incumbentTools.map((t) => String(t || '').trim()).filter(Boolean))]
@@ -409,8 +422,7 @@ export function normalizeExtractedIdeas(rawIdeas, niche, snippets, industry = ''
     const competitorWeakness = clampScore(item.competitorWeakness, 5);
     const soloBuildability = clampScore(item.soloBuildability, 6);
 
-    const modelScore =
-      painFrequency + workaroundProof + competitorWeakness + willingnessToPayScore + soloBuildability;
+    const modelScore = painFrequency + workaroundProof + competitorWeakness + willingnessToPayScore + soloBuildability;
     const evidenceScore = computeEvidenceScore(cited, now);
     const totalScore = blendTotalScore(modelScore, evidenceScore);
 
@@ -467,7 +479,9 @@ export function normalizeVerificationVerdicts(rawList, ideaCount) {
     verdicts[index] = {
       supported: v.supported,
       confidence: clampScore(v.confidence, v.supported ? 6 : 3),
-      reason: String(v.reason || '').trim().slice(0, 300),
+      reason: String(v.reason || '')
+        .trim()
+        .slice(0, 300),
     };
   }
   return verdicts;
@@ -475,7 +489,11 @@ export function normalizeVerificationVerdicts(rawList, ideaCount) {
 
 export function normalizeOneLiners(rawList = [], existingOneLiners = []) {
   const existingSet = new Set(
-    existingOneLiners.map((o) => String(o.oneLiner || '').toLowerCase().trim())
+    existingOneLiners.map((o) =>
+      String(o.oneLiner || '')
+        .toLowerCase()
+        .trim()
+    )
   );
 
   const normalized = [];
@@ -504,4 +522,3 @@ export function normalizeOneLiners(rawList = [], existingOneLiners = []) {
 
   return normalized;
 }
-

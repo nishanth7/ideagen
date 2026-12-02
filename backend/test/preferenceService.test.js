@@ -38,13 +38,19 @@ describe('centroid', () => {
   it('returns null for no vectors and a unit vector otherwise', () => {
     assert.equal(centroid([]), null);
     assert.equal(centroid([null, []]), null);
-    const c = centroid([[2, 0], [0, 3]]);
+    const c = centroid([
+      [2, 0],
+      [0, 3],
+    ]);
     assert.ok(Math.abs(Math.hypot(...c) - 1) < 1e-9);
     assert.ok(Math.abs(c[0] - c[1]) < 1e-9);
   });
 
   it('skips vectors with a different dimension', () => {
-    const c = centroid([[1, 0], [1, 0, 0]]);
+    const c = centroid([
+      [1, 0],
+      [1, 0, 0],
+    ]);
     assert.deepEqual(c, [1, 0]);
   });
 });
@@ -65,8 +71,14 @@ describe('buildProfileFromData', () => {
       now: NOW,
     });
     assert.equal(p.active, true);
-    assert.deepEqual(p.likedMarkets.map((m) => m.label), ['Legal']);
-    assert.deepEqual(p.dislikedMarkets.map((m) => m.label), ['Gaming']);
+    assert.deepEqual(
+      p.likedMarkets.map((m) => m.label),
+      ['Legal']
+    );
+    assert.deepEqual(
+      p.dislikedMarkets.map((m) => m.label),
+      ['Gaming']
+    );
     assert.ok(p.rules.some((r) => r.includes('Gaming')));
   });
 
@@ -125,10 +137,7 @@ describe('buildProfileFromData', () => {
 
 describe('computePersonalFit', () => {
   const profile = buildProfileFromData({
-    starred: [
-      idea('Legal', {}, { embedding: [1, 0, 0] }),
-      idea('Legal', {}, { embedding: [0.9, 0.1, 0] }),
-    ],
+    starred: [idea('Legal', {}, { embedding: [1, 0, 0] }), idea('Legal', {}, { embedding: [0.9, 0.1, 0] })],
     rejected: [rejected('Gaming', 'not_my_market', { embedding: [0, 0, 1] })],
     events: [],
     now: NOW,

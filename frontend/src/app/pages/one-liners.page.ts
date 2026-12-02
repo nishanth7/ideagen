@@ -36,8 +36,22 @@ import { WorkspaceStore } from '../services/workspace.store';
           <div class="field">
             <span class="field-label">Source ideas</span>
             <div class="segmented">
-              <button type="button" [class.active]="!ws.oneLinerStarredOnly()" [disabled]="ws.isGeneratingOneLiners()" (click)="ws.oneLinerStarredOnly.set(false)">All ideas</button>
-              <button type="button" [class.active]="ws.oneLinerStarredOnly()" [disabled]="ws.isGeneratingOneLiners()" (click)="ws.oneLinerStarredOnly.set(true)">Starred only</button>
+              <button
+                type="button"
+                [class.active]="!ws.oneLinerStarredOnly()"
+                [disabled]="ws.isGeneratingOneLiners()"
+                (click)="ws.oneLinerStarredOnly.set(false)"
+              >
+                All ideas
+              </button>
+              <button
+                type="button"
+                [class.active]="ws.oneLinerStarredOnly()"
+                [disabled]="ws.isGeneratingOneLiners()"
+                (click)="ws.oneLinerStarredOnly.set(true)"
+              >
+                Starred only
+              </button>
             </div>
           </div>
           <button type="submit" class="btn btn-primary generate-btn" [disabled]="ws.isGeneratingOneLiners()">
@@ -96,7 +110,9 @@ import { WorkspaceStore } from '../services/workspace.store';
                   <td class="col-nowrap">
                     <span
                       class="table-score-pill"
-                      [ngClass]="item.viabilityScore >= 8 ? 'score-high' : item.viabilityScore >= 5 ? 'score-mid' : 'score-low'"
+                      [ngClass]="
+                        item.viabilityScore >= 8 ? 'score-high' : item.viabilityScore >= 5 ? 'score-mid' : 'score-low'
+                      "
                     >
                       {{ item.viabilityScore }}/10
                     </span>
@@ -162,7 +178,9 @@ import { WorkspaceStore } from '../services/workspace.store';
                 <div class="oneliner-badges">
                   <span
                     class="table-score-pill"
-                    [ngClass]="item.viabilityScore >= 8 ? 'score-high' : item.viabilityScore >= 5 ? 'score-mid' : 'score-low'"
+                    [ngClass]="
+                      item.viabilityScore >= 8 ? 'score-high' : item.viabilityScore >= 5 ? 'score-mid' : 'score-low'
+                    "
                   >
                     {{ item.viabilityScore }}/10
                   </span>

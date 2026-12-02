@@ -95,15 +95,12 @@ export async function collectSystemMetrics() {
   prevProcCpuSnapshot = process.cpuUsage();
   prevProcTimestampMs = nowMs;
 
-  const procCpuPercent = clampPercent(
-    ((procDelta.user + procDelta.system) / 1000 / (elapsedMs * cores)) * 100
-  );
+  const procCpuPercent = clampPercent(((procDelta.user + procDelta.system) / 1000 / (elapsedMs * cores)) * 100);
 
   const totalMemBytes = os.totalmem();
   const freeMemBytes = os.freemem();
   const usedMemBytes = Math.max(0, totalMemBytes - freeMemBytes);
-  const memUsagePercent =
-    totalMemBytes > 0 ? clampPercent((usedMemBytes / totalMemBytes) * 100) : 0;
+  const memUsagePercent = totalMemBytes > 0 ? clampPercent((usedMemBytes / totalMemBytes) * 100) : 0;
 
   const procMem = process.memoryUsage();
   const disk = await readDiskMetrics();
@@ -165,10 +162,7 @@ async function broadcastSample() {
 /**
  * Subscribes a listener to shared periodic system metric updates and returns an unsubscribe function.
  */
-export function subscribeToSystemMetrics(
-  listener,
-  intervalMs = DEFAULT_SAMPLE_INTERVAL_MS
-) {
+export function subscribeToSystemMetrics(listener, intervalMs = DEFAULT_SAMPLE_INTERVAL_MS) {
   subscribers.add(listener);
 
   if (!pollTimer) {

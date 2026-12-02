@@ -1,12 +1,6 @@
 import { searchCompetitorWebWithTavily } from './tavilyService.js';
 import { canonicalUrl } from './ideaNormalizer.js';
-import {
-  fetchJsonSafe,
-  hostnameOf,
-  stripHtml,
-  urlLooksAlive,
-  withStackExchangeKey,
-} from './webFetchUtils.js';
+import { fetchJsonSafe, hostnameOf, stripHtml, urlLooksAlive, withStackExchangeKey } from './webFetchUtils.js';
 
 // Hosts that list many different products: matching on host alone proves nothing.
 const AGGREGATOR_HOSTS = new Set([
@@ -56,8 +50,7 @@ export async function verifyCompetitorProducts(products = [], competitorSnippets
         name.length >= 3 && new RegExp(`(^|[^a-z0-9])${escapeRegex(name.toLowerCase())}([^a-z0-9]|$)`).test(corpus);
       const url = product.url || '';
       const host = hostnameOf(url);
-      const urlInSignals =
-        Boolean(url) && (snippetUrls.has(canonicalUrl(url)) || (host && snippetHosts.has(host)));
+      const urlInSignals = Boolean(url) && (snippetUrls.has(canonicalUrl(url)) || (host && snippetHosts.has(host)));
 
       if (nameInSignals || urlInSignals) {
         return { ...product, verification: 'live-signal' };
@@ -115,10 +108,10 @@ async function searchAppStoreCompetitors(query, signal) {
   const topApps = results.filter((a) => a.trackId).slice(0, 2);
   const reviewBatches = await Promise.allSettled(
     topApps.map((app) =>
-      fetchJsonSafe(
-        `https://itunes.apple.com/us/rss/customerreviews/id=${app.trackId}/sortBy=mostRecent/json`,
-        { signal, timeoutMs: 6000 }
-      ).then((feed) => ({ app, feed }))
+      fetchJsonSafe(`https://itunes.apple.com/us/rss/customerreviews/id=${app.trackId}/sortBy=mostRecent/json`, {
+        signal,
+        timeoutMs: 6000,
+      }).then((feed) => ({ app, feed }))
     )
   );
 
@@ -195,11 +188,15 @@ async function searchStackExchangeCompetitors(query, signal) {
   const encoded = encodeURIComponent(query);
   const settled = await Promise.allSettled([
     fetchJsonSafe(
-      withStackExchangeKey(`https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=relevance&q=${encoded}&site=softwarerecs&pagesize=4&filter=withbody`),
+      withStackExchangeKey(
+        `https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=relevance&q=${encoded}&site=softwarerecs&pagesize=4&filter=withbody`
+      ),
       { signal }
     ).then((d) => ({ label: 'SoftwareRecs SE', data: d })),
     fetchJsonSafe(
-      withStackExchangeKey(`https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=relevance&q=${encoded}&site=webapps&pagesize=4&filter=withbody`),
+      withStackExchangeKey(
+        `https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=relevance&q=${encoded}&site=webapps&pagesize=4&filter=withbody`
+      ),
       { signal }
     ).then((d) => ({ label: 'WebApps SE', data: d })),
   ]);
@@ -241,10 +238,10 @@ async function searchHackerNewsCompetitors(query, signal) {
   const topIds = items.filter((i) => i.objectId && Number(i.objectId) > 0).slice(0, 2);
   const trees = await Promise.allSettled(
     topIds.map((it) =>
-      fetchJsonSafe(
-        `https://hn.algolia.com/api/v1/items/${encodeURIComponent(it.objectId)}`,
-        { signal, timeoutMs: 6000 }
-      ).then((tree) => ({ it, tree }))
+      fetchJsonSafe(`https://hn.algolia.com/api/v1/items/${encodeURIComponent(it.objectId)}`, {
+        signal,
+        timeoutMs: 6000,
+      }).then((tree) => ({ it, tree }))
     )
   );
 
@@ -290,10 +287,10 @@ async function searchRedditAlternatives(query, signal) {
   const withIds = items.filter((it) => it.postId).slice(0, 2);
   const commentBatches = await Promise.allSettled(
     withIds.map((it) =>
-      fetchJsonSafe(
-        `https://api.pullpush.io/reddit/search/comment/?link_id=${encodeURIComponent(it.postId)}&size=6`,
-        { signal, timeoutMs: 6000 }
-      ).then((cData) => ({ it, comments: cData?.data || [] }))
+      fetchJsonSafe(`https://api.pullpush.io/reddit/search/comment/?link_id=${encodeURIComponent(it.postId)}&size=6`, {
+        signal,
+        timeoutMs: 6000,
+      }).then((cData) => ({ it, comments: cData?.data || [] }))
     )
   );
 
@@ -319,15 +316,10 @@ async function searchRedditAlternatives(query, signal) {
  * SoftwareRecs/WebApps StackExchange, Hacker News (w/ comments), Reddit (w/ replies),
  * and optional Tavily G2/Capterra web search.
  */
-export async function gatherLiveCompetitorSignals(
-  idea,
-  { signal, includeTavily = false } = {}
-) {
+export async function gatherLiveCompetitorSignals(idea, { signal, includeTavily = false } = {}) {
   const searchTerm = buildSearchTermFromIdea(idea);
   const toolQueries = Array.isArray(idea?.incumbentTools)
-    ? idea.incumbentTools
-        .filter((t) => t && !/excel|google sheets|spreadsheet|manual/i.test(t))
-        .slice(0, 2)
+    ? idea.incumbentTools.filter((t) => t && !/excel|google sheets|spreadsheet|manual/i.test(t)).slice(0, 2)
     : [];
 
   const tasks = [

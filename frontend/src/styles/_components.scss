@@ -1,7 +1,8 @@
 // Shared idea table, list and one-liner card styles
 
 @keyframes pulse-dot {
-  0%, 100% {
+  0%,
+  100% {
     transform: scale(0.92);
     opacity: 0.85;
   }
@@ -333,7 +334,9 @@
   background-color: var(--bg-card);
   border: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-card);
-  transition: transform var(--transition-oneui), box-shadow var(--transition-oneui);
+  transition:
+    transform var(--transition-oneui),
+    box-shadow var(--transition-oneui);
 
   &:hover {
     transform: translateY(-1px);
@@ -422,11 +425,13 @@
   font-size: 0.78rem;
   font-weight: 700;
   cursor: pointer;
-  transition: background-color var(--transition-oneui), color var(--transition-oneui);
+  transition:
+    background-color var(--transition-oneui),
+    color var(--transition-oneui);
 
   &:hover:not(:disabled) {
     background-color: var(--accent-blue);
-    color: #FFFFFF;
+    color: #ffffff;
   }
 
   &:disabled {

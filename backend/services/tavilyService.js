@@ -48,7 +48,9 @@ async function tavilyPost(body, { signal, timeoutMs = TAVILY_TIMEOUT_MS } = {}) 
         });
         if (!response.ok) {
           const bodyText = await response.text().catch(() => '');
-          const error = new Error(`Tavily API error (${response.status}): ${bodyText.slice(0, 200) || response.statusText}`);
+          const error = new Error(
+            `Tavily API error (${response.status}): ${bodyText.slice(0, 200) || response.statusText}`
+          );
           error.status = response.status;
           throw error;
         }
@@ -106,9 +108,7 @@ export async function searchPainPoints(niche, options = {}) {
         },
         { signal }
       );
-      const queryCredits = Number.isFinite(Number(data?.usage?.credits))
-        ? Number(data.usage.credits)
-        : 1;
+      const queryCredits = Number.isFinite(Number(data?.usage?.credits)) ? Number(data.usage.credits) : 1;
       creditsUsed += queryCredits;
 
       const results = Array.isArray(data?.results) ? data.results : [];
@@ -209,9 +209,7 @@ export async function searchCompetitorWebWithTavily(query, { signal } = {}) {
       },
       { signal }
     );
-    const creditsUsed = Number.isFinite(Number(data?.usage?.credits))
-      ? Number(data.usage.credits)
-      : 1;
+    const creditsUsed = Number.isFinite(Number(data?.usage?.credits)) ? Number(data.usage.credits) : 1;
     const results = Array.isArray(data?.results) ? data.results : [];
     return {
       creditsUsed,

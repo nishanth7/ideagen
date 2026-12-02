@@ -72,9 +72,7 @@ export const INDUSTRY_VERTICALS = [
  */
 export function pickNextIndustryVertical(recentIndustries = [], picker = null) {
   const recentSet = new Set(recentIndustries.map((i) => i.toLowerCase()));
-  const candidates = INDUSTRY_VERTICALS.filter(
-    (v) => !recentSet.has(v.industry.toLowerCase())
-  );
+  const candidates = INDUSTRY_VERTICALS.filter((v) => !recentSet.has(v.industry.toLowerCase()));
   const pool = candidates.length > 0 ? candidates : INDUSTRY_VERTICALS;
   if (typeof picker === 'function') {
     const picked = picker(pool);
@@ -95,7 +93,10 @@ export function matchSubredditsForNiche(niche) {
   for (const v of INDUSTRY_VERTICALS) {
     const tokens = [
       ...v.industry.toLowerCase().split(/[^a-z0-9]+/),
-      ...v.seedTopics.join(' ').toLowerCase().split(/[^a-z0-9]+/),
+      ...v.seedTopics
+        .join(' ')
+        .toLowerCase()
+        .split(/[^a-z0-9]+/),
     ].filter((t) => t.length >= 4);
 
     if (tokens.some((t) => lower.includes(t))) {

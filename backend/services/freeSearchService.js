@@ -1,8 +1,5 @@
 import { matchSubredditsForNiche } from './industryCatalog.js';
-import {
-  mineAppStoreLowStarReviews,
-  mineWordPressPluginGaps,
-} from './reviewMinerService.js';
+import { mineAppStoreLowStarReviews, mineWordPressPluginGaps } from './reviewMinerService.js';
 import {
   createAbortError,
   fetchJsonSafe,
@@ -91,8 +88,23 @@ const SPAM_PATTERNS = [
 ];
 
 const RELEVANCE_STOP_WORDS = new Set([
-  'the', 'and', 'for', 'with', 'app', 'apps', 'tool', 'tools', 'software', 'saas',
-  'small', 'business', 'businesses', 'management', 'online', 'service', 'services',
+  'the',
+  'and',
+  'for',
+  'with',
+  'app',
+  'apps',
+  'tool',
+  'tools',
+  'software',
+  'saas',
+  'small',
+  'business',
+  'businesses',
+  'management',
+  'online',
+  'service',
+  'services',
 ]);
 
 function getMaxAgeDays() {
@@ -110,7 +122,9 @@ function epochToIso(seconds) {
 }
 
 function isCleanBody(text) {
-  const lower = String(text || '').toLowerCase().trim();
+  const lower = String(text || '')
+    .toLowerCase()
+    .trim();
   if (!lower || lower === '[removed]' || lower === '[deleted]') return false;
   if (lower.startsWith('[removed]') || lower.startsWith('[deleted]')) return false;
   if (SPAM_PATTERNS.some((p) => lower.includes(p))) return false;
@@ -118,7 +132,9 @@ function isCleanBody(text) {
 }
 
 function isBlockedSubreddit(sub) {
-  const lower = String(sub || '').toLowerCase().trim();
+  const lower = String(sub || '')
+    .toLowerCase()
+    .trim();
   if (!lower) return false;
   if (lower.startsWith('u_')) return true;
   if (BLOCKED_SUBREDDITS.has(lower)) return true;
@@ -201,9 +217,7 @@ function pushRedditPost(items, post, queryLabel, { bonusScore = 0, niche, commun
   if (!relevant && !community) return;
   const bonus = community && !relevant ? Math.min(2, bonusScore) : bonusScore;
 
-  const url = post.permalink
-    ? `https://www.reddit.com${post.permalink}`
-    : post.full_link || '';
+  const url = post.permalink ? `https://www.reddit.com${post.permalink}` : post.full_link || '';
   if (!url) return;
 
   const painScore = scorePainSignal(combined) + (body ? 3 : 0) + bonus;
@@ -244,10 +258,9 @@ async function searchRedditViaPullPush(niche, subreddits, signal, deep = true) {
 
   if (deep) {
     requests.push(
-      fetchJsonSafe(
-        `https://api.pullpush.io/reddit/search/submission/?q=${altQuery}&after=${after}&size=12`,
-        { signal }
-      ).then((data) => ({ kind: 'sub', label: `Reddit Alternatives: ${clean}`, bonus: 2, data }))
+      fetchJsonSafe(`https://api.pullpush.io/reddit/search/submission/?q=${altQuery}&after=${after}&size=12`, {
+        signal,
+      }).then((data) => ({ kind: 'sub', label: `Reddit Alternatives: ${clean}`, bonus: 2, data }))
     );
   }
 
@@ -347,9 +360,7 @@ async function searchHackerNews(niche, signal, deep = true) {
       if (!isRelevantToNiche(combined, niche)) continue;
 
       const objectId = hit.objectID ? String(hit.objectID) : null;
-      const url = objectId
-        ? `https://news.ycombinator.com/item?id=${objectId}`
-        : hit.url || '';
+      const url = objectId ? `https://news.ycombinator.com/item?id=${objectId}` : hit.url || '';
       if (!url) continue;
 
       const painScore = scorePainSignal(combined) + (text ? 2 : 0) + (hit.num_comments > 15 ? 2 : 0);
@@ -439,10 +450,9 @@ async function searchGitHubIssues(niche, signal, deep = true) {
   const since = new Date(recencyCutoffEpochSeconds() * 1000).toISOString().slice(0, 10);
   const ghIssueQuery = encodeURIComponent(`${clean} workaround is:issue created:>${since}`);
 
-  const data = await fetchJsonSafe(
-    `https://api.github.com/search/issues?q=${ghIssueQuery}&per_page=${deep ? 10 : 5}`,
-    { signal }
-  );
+  const data = await fetchJsonSafe(`https://api.github.com/search/issues?q=${ghIssueQuery}&per_page=${deep ? 10 : 5}`, {
+    signal,
+  });
   const list = Array.isArray(data?.items) ? data.items : [];
   const items = [];
 
@@ -499,10 +509,10 @@ async function drillDownTopDiscussionComments(items, signal) {
         .catch(() => null)
     ),
     ...topHn.map((item) =>
-      fetchJsonSafe(
-        `https://hn.algolia.com/api/v1/items/${encodeURIComponent(item.hnObjectId)}`,
-        { signal, timeoutMs: 7000 }
-      )
+      fetchJsonSafe(`https://hn.algolia.com/api/v1/items/${encodeURIComponent(item.hnObjectId)}`, {
+        signal,
+        timeoutMs: 7000,
+      })
         .then((data) => ({ item, comments: data?.children || [], kind: 'hn' }))
         .catch(() => null)
     ),
@@ -727,10 +737,7 @@ export async function searchPainPointsFree(niche, options = {}) {
   }
 
   const maxSnippets = deep ? 28 : 14;
-  const { selected, platformsSearched, platformCounts } = selectBalancedSnippets(
-    allItems,
-    maxSnippets
-  );
+  const { selected, platformsSearched, platformCounts } = selectBalancedSnippets(allItems, maxSnippets);
 
   return {
     snippets: selected.map(toSnippet),

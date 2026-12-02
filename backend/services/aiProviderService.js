@@ -22,9 +22,7 @@ export function getProviderCapabilities() {
   const agyPath = resolveAgyBinary();
 
   const configuredDefault = (process.env.AI_PROVIDER || 'auto').trim().toLowerCase();
-  const defaultProvider = VALID_PROVIDERS.has(configuredDefault)
-    ? configuredDefault
-    : 'auto';
+  const defaultProvider = VALID_PROVIDERS.has(configuredDefault) ? configuredDefault : 'auto';
 
   return {
     defaultProvider,
@@ -103,22 +101,14 @@ export async function suggestDynamicNicheWithProvider(options = {}) {
  * Distill vault ideas into crisp single-line ideas using the configured AI provider.
  */
 export async function distillOneLinerIdeasWithProvider(options = {}) {
-  return runWithProviderFallback(
-    options,
-    distillOneLinerIdeasWithGemini,
-    distillOneLinerIdeasWithAntigravityCli
-  );
+  return runWithProviderFallback(options, distillOneLinerIdeasWithGemini, distillOneLinerIdeasWithAntigravityCli);
 }
 
 /**
  * Research similar products, pricing, revenue estimates, and our competitive edge for an Idea.
  */
 export async function researchCompetitorsWithProvider(options = {}) {
-  return runWithProviderFallback(
-    options,
-    researchCompetitorsWithGemini,
-    researchCompetitorsWithAntigravityCli
-  );
+  return runWithProviderFallback(options, researchCompetitorsWithGemini, researchCompetitorsWithAntigravityCli);
 }
 
 /**

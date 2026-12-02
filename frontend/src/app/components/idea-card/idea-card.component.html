@@ -30,7 +30,9 @@
           [class.weak]="evidenceScore <= 3"
           title="Measured from the cited posts: number of independent sources, platforms, upvotes/replies, and how recent they are."
         >
-          Evidence {{ evidenceScore }}/10 · {{ idea.sourceUrls.length }} source{{ idea.sourceUrls.length === 1 ? '' : 's' }}
+          Evidence {{ evidenceScore }}/10 · {{ idea.sourceUrls.length }} source{{
+            idea.sourceUrls.length === 1 ? '' : 's'
+          }}
         </span>
       }
       @if (verificationLabel) {
@@ -84,9 +86,7 @@
   @if (hasCompetitors) {
     <section class="competitors-box" aria-label="Similar products comparison">
       <div class="competitors-header">
-        <span class="competitors-title">
-          Similar Products ({{ idea.similarProducts!.length }})
-        </span>
+        <span class="competitors-title"> Similar Products ({{ idea.similarProducts!.length }}) </span>
       </div>
       <div class="competitors-list">
         @for (comp of idea.similarProducts; track comp.name) {
@@ -148,12 +148,7 @@
     </button>
 
     @if (hasDetails) {
-      <button
-        type="button"
-        class="details-toggle-btn"
-        (click)="toggleDetails()"
-        [attr.aria-expanded]="showDetails()"
-      >
+      <button type="button" class="details-toggle-btn" (click)="toggleDetails()" [attr.aria-expanded]="showDetails()">
         <span>
           {{ showDetails() ? 'Hide' : 'View' }}
           @if (hasScorecard) {
@@ -177,57 +172,71 @@
   </div>
 
   @if (hasDetails && showDetails()) {
-      <div class="details-drawer">
-        @if (idea.validationScorecard; as sc) {
-          <div class="scorecard-grid">
-            <div class="metric-item">
-              <div class="metric-head"><span>Pain Frequency</span><strong>{{ sc.painFrequency }}/10</strong></div>
-              <div class="metric-bar"><span [style.width.%]="sc.painFrequency * 10"></span></div>
+    <div class="details-drawer">
+      @if (idea.validationScorecard; as sc) {
+        <div class="scorecard-grid">
+          <div class="metric-item">
+            <div class="metric-head">
+              <span>Pain Frequency</span><strong>{{ sc.painFrequency }}/10</strong>
             </div>
-            <div class="metric-item">
-              <div class="metric-head"><span>Workaround Proof</span><strong>{{ sc.workaroundProof }}/10</strong></div>
-              <div class="metric-bar"><span [style.width.%]="sc.workaroundProof * 10"></span></div>
+            <div class="metric-bar"><span [style.width.%]="sc.painFrequency * 10"></span></div>
+          </div>
+          <div class="metric-item">
+            <div class="metric-head">
+              <span>Workaround Proof</span><strong>{{ sc.workaroundProof }}/10</strong>
             </div>
-            <div class="metric-item">
-              <div class="metric-head"><span>Competitor Gap</span><strong>{{ sc.competitorWeakness }}/10</strong></div>
-              <div class="metric-bar"><span [style.width.%]="sc.competitorWeakness * 10"></span></div>
+            <div class="metric-bar"><span [style.width.%]="sc.workaroundProof * 10"></span></div>
+          </div>
+          <div class="metric-item">
+            <div class="metric-head">
+              <span>Competitor Gap</span><strong>{{ sc.competitorWeakness }}/10</strong>
             </div>
-            <div class="metric-item">
-              <div class="metric-head"><span>Willingness to Pay</span><strong>{{ idea.willingnessToPayScore }}/10</strong></div>
-              <div class="metric-bar"><span [style.width.%]="idea.willingnessToPayScore * 10"></span></div>
+            <div class="metric-bar"><span [style.width.%]="sc.competitorWeakness * 10"></span></div>
+          </div>
+          <div class="metric-item">
+            <div class="metric-head">
+              <span>Willingness to Pay</span><strong>{{ idea.willingnessToPayScore }}/10</strong>
             </div>
-            <div class="metric-item">
-              <div class="metric-head"><span>Solo Buildability</span><strong>{{ sc.soloBuildability }}/10</strong></div>
-              <div class="metric-bar"><span [style.width.%]="sc.soloBuildability * 10"></span></div>
+            <div class="metric-bar"><span [style.width.%]="idea.willingnessToPayScore * 10"></span></div>
+          </div>
+          <div class="metric-item">
+            <div class="metric-head">
+              <span>Solo Buildability</span><strong>{{ sc.soloBuildability }}/10</strong>
             </div>
-            @if (sc.evidenceScore) {
-              <div class="metric-item" title="Measured from cited posts, not judged by the AI">
-                <div class="metric-head"><span>Evidence Strength (measured)</span><strong>{{ sc.evidenceScore }}/10</strong></div>
-                <div class="metric-bar"><span [style.width.%]="sc.evidenceScore * 10"></span></div>
+            <div class="metric-bar"><span [style.width.%]="sc.soloBuildability * 10"></span></div>
+          </div>
+          @if (sc.evidenceScore) {
+            <div class="metric-item" title="Measured from cited posts, not judged by the AI">
+              <div class="metric-head">
+                <span>Evidence Strength (measured)</span><strong>{{ sc.evidenceScore }}/10</strong>
               </div>
-            }
-          </div>
-          @if (sc.modelScore && sc.evidenceScore) {
-            <p class="score-note">
-              Total {{ sc.totalScore }}/50 = 70% AI assessment ({{ sc.modelScore }}/50) + 30% measured evidence ({{ sc.evidenceScore }}/10).
-            </p>
+              <div class="metric-bar"><span [style.width.%]="sc.evidenceScore * 10"></span></div>
+            </div>
           }
+        </div>
+        @if (sc.modelScore && sc.evidenceScore) {
+          <p class="score-note">
+            Total {{ sc.totalScore }}/50 = 70% AI assessment ({{ sc.modelScore }}/50) + 30% measured evidence ({{
+              sc.evidenceScore
+            }}/10).
+          </p>
         }
+      }
 
-        @if ((idea.evidenceQuotes?.length ?? 0) > 0) {
-          <div class="quotes-list">
-            @for (ev of idea.evidenceQuotes; track ev.url) {
-              <blockquote class="evidence-quote">
-                <p>“{{ ev.quote }}”</p>
-                <a [href]="ev.url" target="_blank" rel="noopener noreferrer" (click)="onSourceClick(ev.url)">
-                  {{ formatSourceLabel(ev.url) }} &rarr;
-                </a>
-              </blockquote>
-            }
-          </div>
-        }
-      </div>
-    }
+      @if ((idea.evidenceQuotes?.length ?? 0) > 0) {
+        <div class="quotes-list">
+          @for (ev of idea.evidenceQuotes; track ev.url) {
+            <blockquote class="evidence-quote">
+              <p>“{{ ev.quote }}”</p>
+              <a [href]="ev.url" target="_blank" rel="noopener noreferrer" (click)="onSourceClick(ev.url)">
+                {{ formatSourceLabel(ev.url) }} &rarr;
+              </a>
+            </blockquote>
+          }
+        </div>
+      }
+    </div>
+  }
 
   @if ((idea.sourcePlatforms?.length ?? 0) > 0 || idea.sourceUrls.length > 0) {
     <div class="sources-row" aria-label="Evidence sources">

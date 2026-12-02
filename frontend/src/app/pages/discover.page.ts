@@ -83,14 +83,28 @@ import { WorkspaceStore } from '../services/workspace.store';
             <strong class="progress-percent">{{ progress.percent }}%</strong>
           </div>
           <div class="card-content progress-body">
-            <div class="progress" role="progressbar" [attr.aria-valuenow]="progress.percent" aria-valuemin="0" aria-valuemax="100">
+            <div
+              class="progress"
+              role="progressbar"
+              [attr.aria-valuenow]="progress.percent"
+              aria-valuemin="0"
+              aria-valuemax="100"
+            >
               <div [style.width.%]="progress.percent"></div>
             </div>
             <div class="steps">
-              <div class="step" [class.active]="ws.isStageActive('searching')" [class.done]="ws.isStageDone('searching')">
+              <div
+                class="step"
+                [class.active]="ws.isStageActive('searching')"
+                [class.done]="ws.isStageDone('searching')"
+              >
                 <span class="step-num">1</span> Collect signals
               </div>
-              <div class="step" [class.active]="ws.isStageActive('analyzing')" [class.done]="ws.isStageDone('analyzing')">
+              <div
+                class="step"
+                [class.active]="ws.isStageActive('analyzing')"
+                [class.done]="ws.isStageDone('analyzing')"
+              >
                 <span class="step-num">2</span> AI synthesis & checks
               </div>
               <div class="step" [class.active]="ws.isStageActive('saving')" [class.done]="ws.isStageDone('saving')">
@@ -119,13 +133,20 @@ import { WorkspaceStore } from '../services/workspace.store';
         </div>
 
         @if (ws.isScanning() || ws.lastScanIdeas().length) {
-          <app-idea-collection [ideas]="ws.lastScanIdeas()" [layout]="ws.effectiveLayout()" [loading]="ws.isScanning()" />
+          <app-idea-collection
+            [ideas]="ws.lastScanIdeas()"
+            [layout]="ws.effectiveLayout()"
+            [loading]="ws.isScanning()"
+          />
         } @else {
           <div class="card empty">
             <span class="empty-icon"><app-icon name="search" /></span>
             @if (ws.lastScanNiche()) {
               <h3>No new ideas this time</h3>
-              <p>Everything found was filtered out as weak, duplicate or similar to ideas you deleted. Try a narrower niche or another source.</p>
+              <p>
+                Everything found was filtered out as weak, duplicate or similar to ideas you deleted. Try a narrower
+                niche or another source.
+              </p>
             } @else {
               <h3>Start with a niche</h3>
               <p>New ideas from your scan appear here. Everything is also saved to your vault.</p>
@@ -198,9 +219,15 @@ import { WorkspaceStore } from '../services/workspace.store';
         animation: pulse 1.6s infinite;
       }
       @keyframes pulse {
-        0% { box-shadow: 0 0 0 0 var(--accent-blue-ring); }
-        70% { box-shadow: 0 0 0 8px transparent; }
-        100% { box-shadow: 0 0 0 0 transparent; }
+        0% {
+          box-shadow: 0 0 0 0 var(--accent-blue-ring);
+        }
+        70% {
+          box-shadow: 0 0 0 8px transparent;
+        }
+        100% {
+          box-shadow: 0 0 0 0 transparent;
+        }
       }
       .summary {
         margin: 4px 0 0;

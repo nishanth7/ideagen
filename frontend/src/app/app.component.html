@@ -11,6 +11,7 @@
       <p>Enter your <code>APP_PASSCODE</code> to open the workspace.</p>
       <label class="field">
         <span class="field-label">Passcode</span>
+        <!-- eslint-disable @angular-eslint/template/no-autofocus -- sole field on the lock screen -->
         <input
           type="password"
           class="input"
@@ -20,6 +21,7 @@
           autocomplete="current-password"
           autofocus
         />
+        <!-- eslint-enable @angular-eslint/template/no-autofocus -->
       </label>
       @if (ws.authError()) {
         <p class="form-error" role="alert">{{ ws.authError() }}</p>
@@ -165,14 +167,13 @@
 </div>
 
 @if (ws.pendingDeleteId()) {
-  <div class="modal-backdrop" (click)="ws.cancelDelete()">
-    <div
-      class="modal"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="delete-title"
-      (click)="$event.stopPropagation()"
-    >
+  <div
+    class="modal-backdrop"
+    tabindex="-1"
+    (click)="$event.target === $event.currentTarget && ws.cancelDelete()"
+    (keydown.escape)="ws.cancelDelete()"
+  >
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="delete-title">
       <h3 id="delete-title">Delete this idea?</h3>
       @if (ws.pendingDeleteIdea(); as idea) {
         <p class="modal-idea">{{ idea.proposedMicroSaaS }}</p>

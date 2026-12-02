@@ -19,7 +19,11 @@ describe('filterDuplicateIdeas', () => {
   it('drops near-identical wording against existing ideas', () => {
     const existing = [idea('Landlords chase tenants for rent reminders manually', 'Rent reminder SMS app')];
     const { uniqueIdeas, skippedCount } = filterDuplicateIdeas(
-      [idea('Landlords chase tenants for rent reminders manually every month', 'Rent reminder SMS app', ['https://b.com'])],
+      [
+        idea('Landlords chase tenants for rent reminders manually every month', 'Rent reminder SMS app', [
+          'https://b.com',
+        ]),
+      ],
       existing
     );
     assert.equal(uniqueIdeas.length, 0);
@@ -90,11 +94,12 @@ describe('applyVerificationVerdicts', () => {
 
 describe('combineUsage', () => {
   it('sums token counts and tolerates nulls', () => {
-    const total = combineUsage(
-      { provider: 'gemini', promptTokens: 10, outputTokens: 5, totalTokens: 15 },
-      null,
-      { provider: 'gemini', promptTokens: 1, outputTokens: 2, totalTokens: 3 }
-    );
+    const total = combineUsage({ provider: 'gemini', promptTokens: 10, outputTokens: 5, totalTokens: 15 }, null, {
+      provider: 'gemini',
+      promptTokens: 1,
+      outputTokens: 2,
+      totalTokens: 3,
+    });
     assert.equal(total.totalTokens, 18);
     assert.equal(total.promptTokens, 11);
     assert.equal(combineUsage(null, undefined), null);

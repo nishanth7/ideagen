@@ -31,7 +31,6 @@ export class ThemeService {
     } catch {
       // Ignore storage access errors
     }
-    return typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+    return typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches;
   }
 }

@@ -212,12 +212,7 @@ export interface DeleteIdeaResponse {
 }
 
 export type DeleteReason =
-  | 'too_complex'
-  | 'not_my_market'
-  | 'already_solved'
-  | 'weak_evidence'
-  | 'too_small'
-  | 'duplicate';
+  'too_complex' | 'not_my_market' | 'already_solved' | 'weak_evidence' | 'too_small' | 'duplicate';
 
 export const DELETE_REASON_OPTIONS: { value: DeleteReason; label: string }[] = [
   { value: 'too_complex', label: 'Too complex to build' },

@@ -149,7 +149,9 @@
   border-radius: 16px;
   background-color: var(--bg-app);
   border: 1px solid var(--border-subtle);
-  transition: background-color var(--transition-oneui), border-color var(--transition-oneui);
+  transition:
+    background-color var(--transition-oneui),
+    border-color var(--transition-oneui);
 }
 
 .monetization-top {

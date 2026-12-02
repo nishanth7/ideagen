@@ -33,7 +33,11 @@ import { IdeaScope, WorkspaceStore } from '../services/workspace.store';
                 type="button"
                 [class.active]="ws.vaultSort() === s.id"
                 (click)="ws.setVaultSort(s.id)"
-                [title]="s.id === 'forYou' && !ws.preferences()?.active ? 'Star or delete a few more ideas to unlock personal ranking' : ''"
+                [title]="
+                  s.id === 'forYou' && !ws.preferences()?.active
+                    ? 'Star or delete a few more ideas to unlock personal ranking'
+                    : ''
+                "
               >
                 @if (s.id === 'forYou') {
                   <app-icon name="sparkles" [size]="14" />
@@ -46,17 +50,31 @@ import { IdeaScope, WorkspaceStore } from '../services/workspace.store';
         <div class="toolbar toolbar-2">
           <div class="segmented" role="group" aria-label="Minimum score">
             @for (opt of ws.scoreFilterOptions; track opt.value) {
-              <button type="button" [class.active]="ws.vaultMinScore() === opt.value" (click)="ws.setMinScore(opt.value)">
+              <button
+                type="button"
+                [class.active]="ws.vaultMinScore() === opt.value"
+                (click)="ws.setMinScore(opt.value)"
+              >
                 {{ opt.label }}
               </button>
             }
           </div>
           <span class="toolbar-spacer"></span>
           @if (scope === 'all') {
-            <button type="button" class="btn btn-ghost btn-sm" (click)="ws.purgeLowScore()" title="Delete unstarred ideas scoring 6 or lower">
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm"
+              (click)="ws.purgeLowScore()"
+              title="Delete unstarred ideas scoring 6 or lower"
+            >
               <app-icon name="trash" [size]="15" /> Purge ≤ 6
             </button>
-            <button type="button" class="btn btn-ghost btn-sm" (click)="ws.clearUnstarred()" title="Delete all unstarred ideas">
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm"
+              (click)="ws.clearUnstarred()"
+              title="Delete all unstarred ideas"
+            >
               <app-icon name="trash" [size]="15" /> Clear unstarred
             </button>
           }
@@ -90,7 +108,12 @@ import { IdeaScope, WorkspaceStore } from '../services/workspace.store';
           }
         </div>
       } @else {
-        <app-idea-collection [ideas]="ws.ideas()" [layout]="ws.effectiveLayout()" [loading]="ws.isLoadingList()" [skeletonCount]="6" />
+        <app-idea-collection
+          [ideas]="ws.ideas()"
+          [layout]="ws.effectiveLayout()"
+          [loading]="ws.isLoadingList()"
+          [skeletonCount]="6"
+        />
       }
 
       @if (ws.hasMoreIdeas()) {
@@ -120,7 +143,7 @@ export class IdeasPage implements OnChanges {
   /** Bound from route data. */
   @Input() scope: IdeaScope = 'all';
 
-  readonly sorts: Array<{ id: VaultSortChoice; label: string }> = [
+  readonly sorts: { id: VaultSortChoice; label: string }[] = [
     { id: 'newest', label: 'Newest' },
     { id: 'score', label: 'Top score' },
     { id: 'forYou', label: 'For you' },

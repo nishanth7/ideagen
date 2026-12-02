@@ -40,13 +40,13 @@
   background-color: var(--text-secondary);
 
   &.live {
-    background-color: #10B981;
+    background-color: #10b981;
     box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
     animation: telemetryPulse 1.8s ease-in-out infinite;
   }
 
   &.paused {
-    background-color: #F59E0B;
+    background-color: #f59e0b;
   }
 
   &.offline {
@@ -112,7 +112,9 @@
   background-color: var(--bg-card);
   border: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-card);
-  transition: background-color var(--transition-oneui), border-color var(--transition-oneui);
+  transition:
+    background-color var(--transition-oneui),
+    border-color var(--transition-oneui);
 }
 
 .server-panel-header {
@@ -276,7 +278,7 @@
 }
 
 .sparkline-path {
-  stroke: #10B981;
+  stroke: #10b981;
 
   &[data-severity='warn'] {
     stroke: var(--star-active);
@@ -298,11 +300,13 @@
 .meter-fill {
   height: 100%;
   border-radius: var(--radius-pill);
-  background-color: #10B981;
-  transition: width 0.35s ease, background-color 0.25s ease;
+  background-color: #10b981;
+  transition:
+    width 0.35s ease,
+    background-color 0.25s ease;
 
   &[data-severity='warn'] {
-    background-color: #F59E0B;
+    background-color: #f59e0b;
   }
 
   &[data-severity='critical'] {

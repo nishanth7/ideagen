@@ -35,20 +35,8 @@
       <span class="pill-loading">Server metrics...</span>
     }
 
-    <svg
-      class="chevron-icon"
-      [class.rotated]="expanded"
-      viewBox="0 0 24 24"
-      fill="none"
-      aria-hidden="true"
-    >
-      <path
-        d="M6 9l6 6 6-6"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      />
+    <svg class="chevron-icon" [class.rotated]="expanded" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
     </svg>
   </button>
 } @else {
@@ -82,9 +70,7 @@
         <button type="button" class="panel-action-btn" (click)="onToggleStream()">
           {{ isPaused() ? 'Resume' : 'Pause' }}
         </button>
-        <button type="button" class="panel-action-btn" (click)="onRefreshNow()">
-          Refresh
-        </button>
+        <button type="button" class="panel-action-btn" (click)="onRefreshNow()">Refresh</button>
         @if (collapsible) {
           <button
             type="button"
@@ -106,9 +92,7 @@
             <div>
               <span class="metric-label">CPU Load</span>
               <div class="metric-value-row">
-                <strong class="metric-value">
-                  {{ m.cpu.usagePercent | number: '1.1-1' }}%
-                </strong>
+                <strong class="metric-value"> {{ m.cpu.usagePercent | number: '1.1-1' }}% </strong>
                 <span class="metric-chip">{{ m.cpu.cores }} cores</span>
               </div>
             </div>
@@ -127,7 +111,13 @@
             }
           </div>
 
-          <div class="meter-track" role="progressbar" [attr.aria-valuenow]="m.cpu.usagePercent" aria-valuemin="0" aria-valuemax="100">
+          <div
+            class="meter-track"
+            role="progressbar"
+            [attr.aria-valuenow]="m.cpu.usagePercent"
+            aria-valuemin="0"
+            aria-valuemax="100"
+          >
             <div
               class="meter-fill"
               [attr.data-severity]="getSeverity(m.cpu.usagePercent)"
@@ -147,9 +137,7 @@
             <div>
               <span class="metric-label">Memory (RAM)</span>
               <div class="metric-value-row">
-                <strong class="metric-value">
-                  {{ m.memory.usagePercent | number: '1.1-1' }}%
-                </strong>
+                <strong class="metric-value"> {{ m.memory.usagePercent | number: '1.1-1' }}% </strong>
                 <span class="metric-chip">
                   {{ formatBytes(m.memory.usedBytes) }} / {{ formatBytes(m.memory.totalBytes) }}
                 </span>
@@ -170,7 +158,13 @@
             }
           </div>
 
-          <div class="meter-track" role="progressbar" [attr.aria-valuenow]="m.memory.usagePercent" aria-valuemin="0" aria-valuemax="100">
+          <div
+            class="meter-track"
+            role="progressbar"
+            [attr.aria-valuenow]="m.memory.usagePercent"
+            aria-valuemin="0"
+            aria-valuemax="100"
+          >
             <div
               class="meter-fill"
               [attr.data-severity]="getSeverity(m.memory.usagePercent)"
@@ -191,9 +185,7 @@
               <span class="metric-label">Disk Storage</span>
               @if (m.disk; as disk) {
                 <div class="metric-value-row">
-                  <strong class="metric-value">
-                    {{ disk.usagePercent | number: '1.1-1' }}%
-                  </strong>
+                  <strong class="metric-value"> {{ disk.usagePercent | number: '1.1-1' }}% </strong>
                   <span class="metric-chip">{{ disk.mount }}</span>
                 </div>
               } @else {
@@ -205,7 +197,13 @@
           </div>
 
           @if (m.disk; as disk) {
-            <div class="meter-track" role="progressbar" [attr.aria-valuenow]="disk.usagePercent" aria-valuemin="0" aria-valuemax="100">
+            <div
+              class="meter-track"
+              role="progressbar"
+              [attr.aria-valuenow]="disk.usagePercent"
+              aria-valuemin="0"
+              aria-valuemax="100"
+            >
               <div
                 class="meter-fill"
                 [attr.data-severity]="getSeverity(disk.usagePercent)"
@@ -228,10 +226,7 @@
             <div>
               <span class="metric-label">Runtime &amp; Database</span>
               <div class="metric-value-row">
-                <span
-                  class="db-badge"
-                  [class.connected]="m.services.mongoState === 'connected'"
-                >
+                <span class="db-badge" [class.connected]="m.services.mongoState === 'connected'">
                   MongoDB: {{ m.services.mongoState }}
                 </span>
               </div>

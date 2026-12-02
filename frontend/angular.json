@@ -65,7 +65,11 @@
           "options": {
             "host": "0.0.0.0",
             "port": 4300,
-            "allowedHosts": ["162.35.28.139", "localhost", "127.0.0.1"],
+            "allowedHosts": [
+              "162.35.28.139",
+              "localhost",
+              "127.0.0.1"
+            ],
             "proxyConfig": "src/proxy.conf.json"
           },
           "configurations": {
@@ -101,8 +105,22 @@
             ],
             "scripts": []
           }
+        },
+        "lint": {
+          "builder": "@angular-eslint/builder:lint",
+          "options": {
+            "lintFilePatterns": [
+              "src/**/*.ts",
+              "src/**/*.html"
+            ]
+          }
         }
       }
     }
+  },
+  "cli": {
+    "schematicCollections": [
+      "angular-eslint"
+    ]
   }
 }

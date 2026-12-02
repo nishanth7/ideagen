@@ -23,8 +23,7 @@ const ONE_LINERS_SCHEMA_PATH = path.resolve(__dirname, '../schemas/oneLiners.sch
 const COMPETITORS_SCHEMA_PATH = path.resolve(__dirname, '../schemas/competitors.schema.json');
 const VERIFICATION_SCHEMA_PATH = path.resolve(__dirname, '../schemas/verification.schema.json');
 
-const NO_TOOLS_PREAMBLE =
-  'Do NOT run shell commands or inspect workspace files; analyze ONLY the content below.';
+const NO_TOOLS_PREAMBLE = 'Do NOT run shell commands or inspect workspace files; analyze ONLY the content below.';
 
 function getAgyTimeoutMs() {
   const raw = Number(process.env.AGY_TIMEOUT_MS);
@@ -74,11 +73,7 @@ function lookupAgyBinaryUncached() {
         path.join(home, '.antigravity-cli', 'agy.exe'),
         path.join(process.env.LOCALAPPDATA || '', 'Programs', 'antigravity-cli', 'agy.exe'),
       ]
-    : [
-        path.join(home, '.local', 'bin', 'agy'),
-        '/usr/local/bin/agy',
-        '/opt/homebrew/bin/agy',
-      ];
+    : [path.join(home, '.local', 'bin', 'agy'), '/usr/local/bin/agy', '/opt/homebrew/bin/agy'];
 
   for (const candidate of candidates) {
     if (candidate && fs.existsSync(candidate)) {
@@ -187,30 +182,25 @@ function resolveAgyModel(agyBin) {
 
   // Async so `agy models` never blocks the event loop.
   return new Promise((resolve) => {
-    execFile(
-      agyBin,
-      ['models'],
-      { encoding: 'utf8', timeout: 8000, windowsHide: true },
-      (err, stdout) => {
-        if (err) {
-          cachedAutoModel = null;
-          resolve(null);
-          return;
-        }
-        const ids = String(stdout || '')
-          .split(/\r?\n/)
-          .map((line) => line.trim().split(/\s+/)[0])
-          .filter(Boolean);
-        const preferredOrder = [
-          'gemini-3.8-flash-low',
-          'gemini-3.8-flash-medium',
-          'gemini-4-hydrogen-low',
-          'gemini-4-hydrogen-medium',
-        ];
-        cachedAutoModel = preferredOrder.find((c) => ids.includes(c)) || ids[0] || null;
-        resolve(cachedAutoModel);
+    execFile(agyBin, ['models'], { encoding: 'utf8', timeout: 8000, windowsHide: true }, (err, stdout) => {
+      if (err) {
+        cachedAutoModel = null;
+        resolve(null);
+        return;
       }
-    );
+      const ids = String(stdout || '')
+        .split(/\r?\n/)
+        .map((line) => line.trim().split(/\s+/)[0])
+        .filter(Boolean);
+      const preferredOrder = [
+        'gemini-3.8-flash-low',
+        'gemini-3.8-flash-medium',
+        'gemini-4-hydrogen-low',
+        'gemini-4-hydrogen-medium',
+      ];
+      cachedAutoModel = preferredOrder.find((c) => ids.includes(c)) || ids[0] || null;
+      resolve(cachedAutoModel);
+    });
   });
 }
 
@@ -346,8 +336,7 @@ async function runAgyPrompt({ promptInstruction, schemaPath, signal }) {
   const promptTokens = Number(usageObj.input_tokens) || 0;
   const outputTokens = Number(usageObj.output_tokens) || 0;
   const thoughtsTokens = Number(usageObj.thinking_tokens) || 0;
-  const totalTokens =
-    Number(usageObj.total_tokens) || promptTokens + outputTokens + thoughtsTokens;
+  const totalTokens = Number(usageObj.total_tokens) || promptTokens + outputTokens + thoughtsTokens;
 
   return {
     envelope,
@@ -439,11 +428,7 @@ export async function distillOneLinerIdeasWithAntigravityCli({
 /**
  * Analyze live competitor signals for a specific Idea via Antigravity CLI (`agy`).
  */
-export async function researchCompetitorsWithAntigravityCli({
-  idea,
-  competitorSnippets = [],
-  signal,
-} = {}) {
+export async function researchCompetitorsWithAntigravityCli({ idea, competitorSnippets = [], signal } = {}) {
   const { envelope, usage } = await runAgyPrompt({
     promptInstruction: buildCompetitorResearchPrompt({ idea, competitorSnippets }),
     schemaPath: COMPETITORS_SCHEMA_PATH,

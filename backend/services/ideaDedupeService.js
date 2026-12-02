@@ -1,9 +1,47 @@
 const STOP_WORDS = new Set([
-  'the', 'and', 'for', 'with', 'that', 'this', 'from', 'into', 'your', 'their',
-  'they', 'have', 'has', 'are', 'was', 'were', 'been', 'will', 'would', 'could',
-  'about', 'manual', 'manually', 'tool', 'software', 'platform', 'system', 'app',
-  'micro', 'saas', 'automated', 'automation', 'workflow', 'tracking', 'management',
-  'businesses', 'business', 'small', 'teams', 'users', 'using', 'without', 'lack',
+  'the',
+  'and',
+  'for',
+  'with',
+  'that',
+  'this',
+  'from',
+  'into',
+  'your',
+  'their',
+  'they',
+  'have',
+  'has',
+  'are',
+  'was',
+  'were',
+  'been',
+  'will',
+  'would',
+  'could',
+  'about',
+  'manual',
+  'manually',
+  'tool',
+  'software',
+  'platform',
+  'system',
+  'app',
+  'micro',
+  'saas',
+  'automated',
+  'automation',
+  'workflow',
+  'tracking',
+  'management',
+  'businesses',
+  'business',
+  'small',
+  'teams',
+  'users',
+  'using',
+  'without',
+  'lack',
 ]);
 
 function tokenize(text) {
@@ -86,9 +124,7 @@ export function filterDuplicateIdeas(candidates, existingIdeas = []) {
 
     // Also prevent saving multiple ideas from the exact same batch when they cite the exact same single URL
     if (!isDuplicate && candUrls.length === 1) {
-      const sameSingleUrlInBatch = accepted.some(
-        (a) => a.sourceUrls.length === 1 && a.sourceUrls[0] === candUrls[0]
-      );
+      const sameSingleUrlInBatch = accepted.some((a) => a.sourceUrls.length === 1 && a.sourceUrls[0] === candUrls[0]);
       if (sameSingleUrlInBatch) {
         isDuplicate = true;
       }
@@ -124,7 +160,7 @@ export function filterSoloQualityIdeas(
 
   for (const idea of ideas) {
     const solo = idea.validationScorecard?.soloBuildability ?? 7;
-    const total = idea.validationScorecard?.totalScore ?? (idea.willingnessToPayScore * 5);
+    const total = idea.validationScorecard?.totalScore ?? idea.willingnessToPayScore * 5;
     if (solo < minSoloBuildability || total < minTotalScore) {
       filteredLowQuality += 1;
       continue;

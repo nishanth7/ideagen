@@ -10,21 +10,9 @@ import {
   loadRecentIdeasForDedupe,
 } from './ideaPipelineService.js';
 import { pickNextIndustryVertical } from './industryCatalog.js';
-import {
-  buildPreferenceGuidance,
-  loadPreferenceProfile,
-  pickVerticalWithPreferences,
-} from './preferenceService.js';
-import {
-  saveSearchResults,
-  searchPainPointsWithEngine,
-  VALID_SEARCH_ENGINES,
-} from './searchProviderService.js';
-import {
-  extractIdeasWithProvider,
-  suggestDynamicNicheWithProvider,
-  VALID_PROVIDERS,
-} from './aiProviderService.js';
+import { buildPreferenceGuidance, loadPreferenceProfile, pickVerticalWithPreferences } from './preferenceService.js';
+import { saveSearchResults, searchPainPointsWithEngine, VALID_SEARCH_ENGINES } from './searchProviderService.js';
+import { extractIdeasWithProvider, suggestDynamicNicheWithProvider, VALID_PROVIDERS } from './aiProviderService.js';
 
 const VALID_DISCOVERY_MODES = new Set(['ai-dynamic', 'watchlist']);
 
@@ -112,10 +100,7 @@ function mergeUniqueSnippets(primarySnippets = [], fallbackSnippets = []) {
 
 async function resolveNextTargetNiche(config, existingIdeas, signal, profile = null) {
   const mode = config.discoveryMode || 'ai-dynamic';
-  const niches =
-    Array.isArray(config.niches) && config.niches.length > 0
-      ? config.niches
-      : DEFAULT_NICHES;
+  const niches = Array.isArray(config.niches) && config.niches.length > 0 ? config.niches : DEFAULT_NICHES;
 
   if (mode === 'watchlist') {
     const index = config.nextNicheIndex % niches.length;
@@ -152,10 +137,7 @@ async function resolveNextTargetNiche(config, existingIdeas, signal, profile = n
   }));
 
   const excludedNiches = [
-    ...new Set([
-      ...(config.recentAutoNiches || []),
-      ...existingIdeas.map((i) => i.niche).filter(Boolean),
-    ]),
+    ...new Set([...(config.recentAutoNiches || []), ...existingIdeas.map((i) => i.niche).filter(Boolean)]),
   ].slice(0, 35);
 
   const suggestion = await suggestDynamicNicheWithProvider({
@@ -195,18 +177,19 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
   }
 
   isRunningNow = true;
-  currentRunningNiche =
-    (config.discoveryMode || 'ai-dynamic') === 'ai-dynamic'
-      ? 'Picking fresh industry...'
-      : null;
+  currentRunningNiche = (config.discoveryMode || 'ai-dynamic') === 'ai-dynamic' ? 'Picking fresh industry...' : null;
   activeAbortController = new AbortController();
   const signal = activeAbortController.signal;
   // Watchdog: no single cycle may hold the "running" lock forever.
   const watchdog = setTimeout(() => activeAbortController?.abort(), getMaxRunMs());
   let timedOut = false;
-  signal.addEventListener('abort', () => {
-    timedOut = !userStopped;
-  }, { once: true });
+  signal.addEventListener(
+    'abort',
+    () => {
+      timedOut = !userStopped;
+    },
+    { once: true }
+  );
 
   let tavilyCreditsSpent = 0;
   let targetNiche = null;
@@ -248,17 +231,10 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
     });
     tavilyCreditsSpent = searchResult.creditsUsed;
 
-    const combinedSnippets = mergeUniqueSnippets(
-      searchResult.snippets,
-      resolved.industrySnippets
-    );
+    const combinedSnippets = mergeUniqueSnippets(searchResult.snippets, resolved.industrySnippets);
 
     if (combinedSnippets.length > 0) {
-      await saveSearchResults(
-        targetNiche,
-        combinedSnippets,
-        searchResult.sourceEngine || activeSearchEngine
-      );
+      await saveSearchResults(targetNiche, combinedSnippets, searchResult.sourceEngine || activeSearchEngine);
     }
 
     if (signal.aborted) {
@@ -268,9 +244,7 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
 
     if (combinedSnippets.length < 2) {
       await recordAutoUsage({ tavilyCredits: tavilyCreditsSpent });
-      throw new Error(
-        `Too few distinct pain-point threads found for "${targetNiche}" (${combinedSnippets.length}).`
-      );
+      throw new Error(`Too few distinct pain-point threads found for "${targetNiche}" (${combinedSnippets.length}).`);
     }
 
     const aiResult = await extractIdeasWithProvider(targetNiche, combinedSnippets, {
@@ -316,17 +290,16 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
     });
 
     const latest = await getOrCreateConfig();
-    const nextRunAt = latest.enabled
-      ? new Date(Date.now() + latest.intervalMinutes * 60 * 1000)
-      : null;
+    const nextRunAt = latest.enabled ? new Date(Date.now() + latest.intervalMinutes * 60 * 1000) : null;
 
     const updatedRecentNiches = resolved.isAiDynamic
       ? [targetNiche, ...(latest.recentAutoNiches || []).filter((n) => n !== targetNiche)].slice(0, 35)
       : latest.recentAutoNiches || [];
 
-    const updatedRecentIndustries = resolved.isAiDynamic && targetIndustry
-      ? [targetIndustry, ...(latest.recentIndustries || []).filter((i) => i !== targetIndustry)].slice(0, 12)
-      : latest.recentIndustries || [];
+    const updatedRecentIndustries =
+      resolved.isAiDynamic && targetIndustry
+        ? [targetIndustry, ...(latest.recentIndustries || []).filter((i) => i !== targetIndustry)].slice(0, 12)
+        : latest.recentIndustries || [];
 
     const skipSuffix = filterNote ? ` (filtered: ${filterNote})` : '';
     const statusText =
@@ -354,8 +327,7 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
       }
     );
 
-    const totalTokens =
-      (resolved.suggestionUsage?.totalTokens || 0) + (aiUsage?.totalTokens || 0);
+    const totalTokens = (resolved.suggestionUsage?.totalTokens || 0) + (aiUsage?.totalTokens || 0);
 
     await AutoRadarRunLog.create({
       industry: targetIndustry || '',
@@ -374,23 +346,21 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
     if (latest.enabled) {
       scheduleNextTick(latest.intervalMinutes);
     }
-  } catch (err) {
+  } catch (caught) {
+    let err = caught;
     if (tavilyCreditsSpent > 0 && err?.message !== 'Auto-Radar scan cancelled.') {
       await recordAutoUsage({ tavilyCredits: tavilyCreditsSpent }).catch(() => {});
     }
 
     const latest = await getOrCreateConfig();
-    const nextRunAt = latest.enabled
-      ? new Date(Date.now() + latest.intervalMinutes * 60 * 1000)
-      : null;
+    const nextRunAt = latest.enabled ? new Date(Date.now() + latest.intervalMinutes * 60 * 1000) : null;
 
     const updatedRecentIndustries =
       targetIndustry && targetIndustry !== 'Custom Watchlist'
         ? [targetIndustry, ...(latest.recentIndustries || []).filter((i) => i !== targetIndustry)].slice(0, 12)
         : latest.recentIndustries || [];
 
-    const isStopped =
-      !timedOut && (err?.name === 'AbortError' || err?.message === 'Auto-Radar scan cancelled.');
+    const isStopped = !timedOut && (err?.name === 'AbortError' || err?.message === 'Auto-Radar scan cancelled.');
     if (timedOut) {
       err = new Error(`Auto-Radar cycle exceeded ${Math.round(getMaxRunMs() / 60000)} min and was stopped.`);
     }
@@ -442,13 +412,10 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
 
 export async function getAutoRadarStatus() {
   const doc = await getOrCreateConfig();
-  const niches =
-    Array.isArray(doc.niches) && doc.niches.length > 0 ? doc.niches : DEFAULT_NICHES;
+  const niches = Array.isArray(doc.niches) && doc.niches.length > 0 ? doc.niches : DEFAULT_NICHES;
   const discoveryMode = doc.discoveryMode || 'ai-dynamic';
   const nextNiche =
-    discoveryMode === 'ai-dynamic'
-      ? 'Next Distinct Industry (AI)'
-      : niches[doc.nextNicheIndex % niches.length];
+    discoveryMode === 'ai-dynamic' ? 'Next Distinct Industry (AI)' : niches[doc.nextNicheIndex % niches.length];
 
   return {
     enabled: doc.enabled,
@@ -477,10 +444,7 @@ export async function updateAutoRadarConfig(updates = {}) {
   const current = await getOrCreateConfig();
   const patch = { updatedAt: new Date() };
 
-  if (
-    typeof updates.discoveryMode === 'string' &&
-    VALID_DISCOVERY_MODES.has(updates.discoveryMode.trim())
-  ) {
+  if (typeof updates.discoveryMode === 'string' && VALID_DISCOVERY_MODES.has(updates.discoveryMode.trim())) {
     patch.discoveryMode = updates.discoveryMode.trim();
   }
 
@@ -489,9 +453,7 @@ export async function updateAutoRadarConfig(updates = {}) {
   }
 
   if (Array.isArray(updates.niches)) {
-    const cleaned = updates.niches
-      .map((n) => (typeof n === 'string' ? n.trim() : ''))
-      .filter((n) => n.length >= 2);
+    const cleaned = updates.niches.map((n) => (typeof n === 'string' ? n.trim() : '')).filter((n) => n.length >= 2);
     const unique = [...new Set(cleaned)];
     if (unique.length > 0) {
       patch.niches = unique;
@@ -503,15 +465,11 @@ export async function updateAutoRadarConfig(updates = {}) {
     patch.provider = updates.provider.trim();
   }
 
-  if (
-    typeof updates.searchEngine === 'string' &&
-    VALID_SEARCH_ENGINES.has(updates.searchEngine.trim())
-  ) {
+  if (typeof updates.searchEngine === 'string' && VALID_SEARCH_ENGINES.has(updates.searchEngine.trim())) {
     patch.searchEngine = updates.searchEngine.trim();
   }
 
-  const nextEnabled =
-    typeof updates.enabled === 'boolean' ? updates.enabled : current.enabled;
+  const nextEnabled = typeof updates.enabled === 'boolean' ? updates.enabled : current.enabled;
   const effectiveInterval = patch.intervalMinutes ?? current.intervalMinutes;
   patch.enabled = nextEnabled;
 

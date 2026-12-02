@@ -64,7 +64,11 @@ export async function mineAppStoreLowStarReviews(niche, signal, { deep = true } 
           postedAt: updated && !Number.isNaN(updated.getTime()) ? updated.toISOString() : null,
           engagement: { score: Number(entry?.['im:voteSum']?.label) || 0, comments: 0 },
           platform: 'App Store',
-          content: `[Competitor App: ${appName} | Price: ${appPrice} | ${ratingCount.toLocaleString()} reviews] ${combined}`.slice(0, 950),
+          content:
+            `[Competitor App: ${appName} | Price: ${appPrice} | ${ratingCount.toLocaleString()} reviews] ${combined}`.slice(
+              0,
+              950
+            ),
           query: `App Store 1–3★ Reviews: ${appName}`,
           painScore: rating === 1 ? 8 : 6,
         });
@@ -116,8 +120,7 @@ export async function mineWordPressPluginGaps(niche, signal, { deep = true } = {
     const resolvedThreads = Number(plugin.support_threads_resolved) || 0;
 
     if (installs < 500 || numRatings < 5) continue;
-    const unresolvedRatio =
-      supportThreads > 0 ? (supportThreads - resolvedThreads) / supportThreads : 0;
+    const unresolvedRatio = supportThreads > 0 ? (supportThreads - resolvedThreads) / supportThreads : 0;
 
     if (ratingPct >= 88 && unresolvedRatio < 0.45) continue;
 
@@ -129,7 +132,11 @@ export async function mineWordPressPluginGaps(niche, signal, { deep = true } = {
       title: `[WordPress Gap · ${(ratingPct / 20).toFixed(1)}★, ${installs.toLocaleString()}+ installs] ${name}`,
       url,
       platform: 'WordPress',
-      content: `${name} (${installs.toLocaleString()}+ active installs, ${(ratingPct / 20).toFixed(1)}/5★ across ${numRatings} reviews, ${supportThreads - resolvedThreads} unresolved support threads): ${desc}`.slice(0, 950),
+      content:
+        `${name} (${installs.toLocaleString()}+ active installs, ${(ratingPct / 20).toFixed(1)}/5★ across ${numRatings} reviews, ${supportThreads - resolvedThreads} unresolved support threads): ${desc}`.slice(
+          0,
+          950
+        ),
       query: `WordPress Plugin Gaps: ${clean}`,
       painScore: ratingPct < 75 ? 7 : 5,
       engagement: { score: numRatings, comments: supportThreads },

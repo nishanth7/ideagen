@@ -47,7 +47,11 @@ function parseArgs(argv) {
 }
 
 function slugify(text) {
-  return String(text).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+  return String(text)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 60);
 }
 
 async function exportFixtures(flags) {
@@ -185,12 +189,23 @@ async function runEval(flags) {
     totalTokens: ok.reduce((s, r) => s + r.totalTokens, 0),
   };
   totals.citationValidity = pct(totals.citedIdeas, totals.rawIdeas);
-  totals.verificationPass = verify ? pct(totals.verifiedIdeas, totals.citedIdeas - totals.intraBatchDuplicates) : 'skipped';
+  totals.verificationPass = verify
+    ? pct(totals.verifiedIdeas, totals.citedIdeas - totals.intraBatchDuplicates)
+    : 'skipped';
 
   console.log('\nPer fixture:');
   console.table(
     rows.map(({ ideas: _i, ...r }) => r),
-    ['niche', 'rawIdeas', 'citationValidity', 'verificationPass', 'avgEvidenceScore', 'avgSourcesPerIdea', 'totalTokens', 'error']
+    [
+      'niche',
+      'rawIdeas',
+      'citationValidity',
+      'verificationPass',
+      'avgEvidenceScore',
+      'avgSourcesPerIdea',
+      'totalTokens',
+      'error',
+    ]
   );
   console.log('Totals:', totals);
 
@@ -217,7 +232,9 @@ async function runEval(flags) {
 const { command, flags } = parseArgs(process.argv.slice(2));
 const run = command === 'export' ? exportFixtures : command === 'run' ? runEval : null;
 if (!run) {
-  console.log('Usage:\n  npm run eval -- export --niche "<niche>" | --all [--min 10]\n  npm run eval -- run [--provider auto|gemini|antigravity-cli] [--no-verify] [--only <name>]');
+  console.log(
+    'Usage:\n  npm run eval -- export --niche "<niche>" | --all [--min 10]\n  npm run eval -- run [--provider auto|gemini|antigravity-cli] [--no-verify] [--only <name>]'
+  );
   process.exit(1);
 }
 run(flags).catch((err) => {

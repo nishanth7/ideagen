@@ -69,8 +69,7 @@ const REASON_RULES = {
     'Avoid crowded categories with strong incumbents; only propose ideas where users say existing tools fail them.',
   weak_evidence:
     'Only propose ideas backed by several clear first-person complaints; skip ideas resting on a single vague post.',
-  too_small:
-    'Prefer problems where buyers already spend money or lose many hours each week; skip tiny hobby markets.',
+  too_small: 'Prefer problems where buyers already spend money or lose many hours each week; skip tiny hobby markets.',
   duplicate: "Make every idea clearly different from the user's existing ideas.",
 };
 
@@ -79,7 +78,9 @@ const REASON_RULES = {
 // ---------------------------------------------------------------------------
 
 export function marketKey(text) {
-  return String(text || '').trim().toLowerCase();
+  return String(text || '')
+    .trim()
+    .toLowerCase();
 }
 
 function marketOf(item) {
@@ -192,7 +193,10 @@ export function buildProfileFromData({ starred = [], rejected = [], events = [],
     .map((m) => ({ ...m, score: Number(m.score.toFixed(2)) }))
     .sort((a, b) => b.score - a.score);
   const likedMarkets = markets.filter((m) => m.score >= 2).slice(0, 8);
-  const dislikedMarkets = markets.filter((m) => m.score <= -2).sort((a, b) => a.score - b.score).slice(0, 8);
+  const dislikedMarkets = markets
+    .filter((m) => m.score <= -2)
+    .sort((a, b) => a.score - b.score)
+    .slice(0, 8);
 
   // Which score dimensions separate liked from disliked ideas
   const dimensionPreferences = {};
@@ -389,8 +393,15 @@ export async function loadPreferenceProfile({ force = false } = {}) {
   const since = new Date(Date.now() - EVENT_LOOKBACK_DAYS * DAY_MS);
   const [starred, rejected, events] = await Promise.all([
     Idea.find({ isBookmarked: true }).sort({ createdAt: -1 }).limit(300).select('+embedding').lean(),
-    RejectedIdea.find({ weight: { $gt: 0 } }).sort({ createdAt: -1 }).limit(300).select('+embedding').lean(),
-    FeedbackEvent.find({ createdAt: { $gte: since } }).sort({ createdAt: -1 }).limit(3000).lean(),
+    RejectedIdea.find({ weight: { $gt: 0 } })
+      .sort({ createdAt: -1 })
+      .limit(300)
+      .select('+embedding')
+      .lean(),
+    FeedbackEvent.find({ createdAt: { $gte: since } })
+      .sort({ createdAt: -1 })
+      .limit(3000)
+      .lean(),
   ]);
 
   const profile = buildProfileFromData({ starred, rejected, events });
@@ -484,7 +495,16 @@ export function scheduleRecompute(delayMs = 4000) {
 /**
  * Record one user action. Never throws (learning must not break the app).
  */
-export async function recordFeedback({ type, idea = null, ideaId = null, oneLinerId = null, niche = '', industry = '', reason = null, url = '' }) {
+export async function recordFeedback({
+  type,
+  idea = null,
+  ideaId = null,
+  oneLinerId = null,
+  niche = '',
+  industry = '',
+  reason = null,
+  url = '',
+}) {
   if (!FEEDBACK_EVENT_TYPES.includes(type)) return;
   try {
     await FeedbackEvent.create({
@@ -549,7 +569,9 @@ export async function rememberRejectedIdeas(ideas = [], { reason = null, weight 
 /** Rejected ideas for dedupe (both explicit and bulk). */
 export async function loadRejectedForDedupe({ withEmbeddings = false, limit = 1000 } = {}) {
   const q = RejectedIdea.find().sort({ createdAt: -1 }).limit(limit);
-  return withEmbeddings ? q.select('+embedding').lean() : q.select('problemSummary proposedMicroSaaS sourceUrls').lean();
+  return withEmbeddings
+    ? q.select('+embedding').lean()
+    : q.select('problemSummary proposedMicroSaaS sourceUrls').lean();
 }
 
 /** Profile summary for the UI (no vectors). */

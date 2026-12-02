@@ -105,7 +105,11 @@ import { WorkspaceStore } from '../services/workspace.store';
               <span class="field-label">Run every</span>
               <div class="segmented">
                 @for (opt of ws.intervalOptions; track opt.minutes) {
-                  <button type="button" [class.active]="ws.autoRadar()?.intervalMinutes === opt.minutes" (click)="ws.selectInterval(opt.minutes)">
+                  <button
+                    type="button"
+                    [class.active]="ws.autoRadar()?.intervalMinutes === opt.minutes"
+                    (click)="ws.selectInterval(opt.minutes)"
+                  >
                     {{ opt.label }}
                   </button>
                 }
@@ -120,7 +124,13 @@ import { WorkspaceStore } from '../services/workspace.store';
                     <span class="chip" [class.accent]="ws.autoRadar()?.nextNiche === niche">
                       {{ niche }}
                       @if ((ws.autoRadar()?.niches?.length ?? 0) > 1) {
-                        <button type="button" (click)="ws.removeWatchlistNiche(niche)" [attr.aria-label]="'Remove ' + niche">&times;</button>
+                        <button
+                          type="button"
+                          (click)="ws.removeWatchlistNiche(niche)"
+                          [attr.aria-label]="'Remove ' + niche"
+                        >
+                          &times;
+                        </button>
                       }
                     </span>
                   }
@@ -150,9 +160,7 @@ import { WorkspaceStore } from '../services/workspace.store';
               </div>
             }
 
-            <p class="field-hint">
-              Auto-Radar uses the search source and AI provider from Settings.
-            </p>
+            <p class="field-hint">Auto-Radar uses the search source and AI provider from Settings.</p>
           </div>
         </section>
 

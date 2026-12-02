@@ -11,7 +11,15 @@ import { WorkspaceStore } from '../services/workspace.store';
 @Component({
   selector: 'app-signals-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, IconComponent, IdeaSkeletonComponent, LayoutToggleComponent, TavilyCardComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    RouterLink,
+    IconComponent,
+    IdeaSkeletonComponent,
+    LayoutToggleComponent,
+    TavilyCardComponent,
+  ],
   template: `
     <div class="page">
       <section class="card">
@@ -42,7 +50,10 @@ import { WorkspaceStore } from '../services/workspace.store';
         <div class="card empty">
           <span class="empty-icon"><app-icon name="signals" /></span>
           <h3>No signals captured yet</h3>
-          <p>Every scan stores the raw Reddit, Hacker News, GitHub, App Store and WordPress threads it read. They show up here.</p>
+          <p>
+            Every scan stores the raw Reddit, Hacker News, GitHub, App Store and WordPress threads it read. They show up
+            here.
+          </p>
           <a class="btn btn-primary" routerLink="/discover">Run a scan</a>
         </div>
       } @else if (ws.effectiveLayout() === 'table') {
@@ -77,7 +88,9 @@ import { WorkspaceStore } from '../services/workspace.store';
                     </a>
                     <p class="table-subtext">{{ result.content }}</p>
                   </td>
-                  <td><code class="table-query">{{ result.query }}</code></td>
+                  <td>
+                    <code class="table-query">{{ result.query }}</code>
+                  </td>
                   <td class="col-nowrap">{{ result.createdAt | date: 'MMM d, y' }}</td>
                   <td class="col-actions">
                     <button
