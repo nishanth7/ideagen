@@ -10,6 +10,31 @@ export interface SimilarProduct {
   weakness: string;
   ourAdvantage: string;
   url?: string;
+  /** live-signal = seen in live search; site-checked = homepage responded; unverified = model memory */
+  verification?: 'live-signal' | 'site-checked' | 'unverified';
+}
+
+export interface IdeaVerification {
+  status: 'supported' | 'unsupported' | 'unchecked';
+  confidence: number | null;
+  reason: string;
+}
+
+export interface SourceStatus {
+  source: string;
+  ok: boolean;
+  count: number;
+  error: string | null;
+}
+
+export interface FilterStats {
+  rejectedNoEvidence: number;
+  rejectedLowQuality: number;
+  duplicates: number;
+  rejectedUnsupported: number;
+  semanticDedupe: boolean;
+  verification: 'done' | 'failed' | 'skipped';
+  warnings: string[];
 }
 
 export interface ValidationScorecard {
@@ -17,6 +42,10 @@ export interface ValidationScorecard {
   workaroundProof: number;
   competitorWeakness: number;
   soloBuildability: number;
+  /** Sum of the five AI-assessed scores (5-50) */
+  modelScore?: number;
+  /** Measured from cited sources: count, platforms, engagement, recency (1-10) */
+  evidenceScore?: number;
   totalScore: number;
 }
 
@@ -38,6 +67,8 @@ export interface Idea {
   validationScorecard?: ValidationScorecard;
   sourceUrls: string[];
   sourcePlatforms?: string[];
+  latestEvidenceAt?: string | null;
+  verification?: IdeaVerification;
   researchDepth?: ResearchDepthChoice;
   signalsAnalyzedCount?: number;
   isBookmarked: boolean;
@@ -126,6 +157,7 @@ export interface ScanProgressEvent {
   queriesCompleted?: number;
   totalQueries?: number;
   geminiUsage?: GeminiUsage;
+  sourceStatus?: SourceStatus[];
 }
 
 export interface TavilyResult {
@@ -149,6 +181,9 @@ export interface ResearchResponse {
   researchDepth?: ResearchDepthChoice;
   platformsSearched?: string[];
   platformCounts?: Record<string, number>;
+  sourceStatus?: SourceStatus[];
+  filterStats?: FilterStats;
+  warnings?: string[];
   ideas: Idea[];
   tavilyResults?: TavilyResult[];
   providerUsed?: string;
@@ -261,6 +296,7 @@ export interface ResearchCompetitorsResponse {
   idea: Idea;
   searchTerm: string;
   liveSignalsCount: number;
+  unverifiedDropped?: string[];
   platformsSearched?: string[];
   providerUsed?: string;
   fallbackUsed?: boolean;

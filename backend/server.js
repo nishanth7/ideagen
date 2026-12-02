@@ -9,9 +9,12 @@ import ideasRouter from './routes/ideas.js';
 import systemRouter from './routes/system.js';
 import { initAutoRadarScheduler } from './services/autoRadarService.js';
 import {
+  clearLoginFailures,
   createAuthToken,
   extractBearerToken,
   isAuthEnabled,
+  loginRetryAfterSeconds,
+  recordLoginFailure,
   requirePasscodeAuth,
   verifyAuthToken,
   verifyPasscode,
@@ -19,6 +22,8 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
+// Honour X-Forwarded-For only from a local reverse proxy (nginx on the VM).
+app.set('trust proxy', 'loopback');
 const PORT = Number(process.env.PORT) || 5000;
 const HOST = process.env.HOST || '0.0.0.0';
 const MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/painpoint-radar';
@@ -47,7 +52,7 @@ app.get('/api/health', (_req, res) => {
 app.get('/api/auth/status', (req, res) => {
   const authRequired = isAuthEnabled();
   const token = extractBearerToken(req);
-  const authenticated = !authRequired || verifyAuthToken(token);
+  const authenticated = !authRequired || verifyAuthToken(token, { scope: 'api' });
   res.json({ authRequired, authenticated });
 });
 
@@ -56,16 +61,32 @@ app.post('/api/auth/login', (req, res) => {
     return res.json({ authRequired: false, authenticated: true, token: null });
   }
 
+  const clientKey = req.ip || 'unknown';
+  const retryAfter = loginRetryAfterSeconds(clientKey);
+  if (retryAfter > 0) {
+    res.setHeader('Retry-After', String(retryAfter));
+    return res.status(429).json({
+      error: `Too many failed attempts. Try again in ${Math.ceil(retryAfter / 60)} minute(s).`,
+    });
+  }
+
   const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode : '';
   if (!verifyPasscode(passcode)) {
+    recordLoginFailure(clientKey);
     return res.status(401).json({ error: 'Invalid passcode.' });
   }
 
+  clearLoginFailures(clientKey);
   return res.json({
     authRequired: true,
     authenticated: true,
     token: createAuthToken(),
   });
+});
+
+// Short-lived token for EventSource streams (which cannot send an Authorization header).
+app.post('/api/auth/stream-token', requirePasscodeAuth, (_req, res) => {
+  res.json({ token: isAuthEnabled() ? createAuthToken({ scope: 'stream' }) : null });
 });
 
 app.use('/api/system', requirePasscodeAuth, systemRouter);
@@ -82,7 +103,7 @@ if (fs.existsSync(path.join(frontendDistDir, 'index.html'))) {
 }
 
 app.use((err, _req, res, _next) => {
-  const statusCode = err.statusCode || 500;
+  const statusCode = Number(err.statusCode || err.status) || 500;
   console.error('[PainPoint Radar API Error]', err.message);
   res.status(statusCode).json({
     error: err.message || 'An unexpected server error occurred.',

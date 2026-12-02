@@ -1,8 +1,11 @@
 import {
   distillOneLinerIdeasWithGemini,
+  embedTextsWithGemini,
   extractMicroSaaSIdeas,
+  isGeminiConfigured,
   researchCompetitorsWithGemini,
   suggestNicheWithGemini,
+  verifyIdeasWithGemini,
 } from './geminiService.js';
 import {
   distillOneLinerIdeasWithAntigravityCli,
@@ -10,15 +13,12 @@ import {
   researchCompetitorsWithAntigravityCli,
   resolveAgyBinary,
   suggestNicheWithAntigravityCli,
+  verifyIdeasWithAntigravityCli,
 } from './antigravityCliService.js';
 
 export const VALID_PROVIDERS = new Set(['auto', 'gemini', 'antigravity-cli']);
 
 export function getProviderCapabilities() {
-  const geminiKey = process.env.GEMINI_API_KEY?.trim();
-  const geminiAvailable = Boolean(
-    geminiKey && geminiKey !== 'your_gemini_api_key_here'
-  );
   const agyPath = resolveAgyBinary();
 
   const configuredDefault = (process.env.AI_PROVIDER || 'auto').trim().toLowerCase();
@@ -29,7 +29,7 @@ export function getProviderCapabilities() {
   return {
     defaultProvider,
     gemini: {
-      available: geminiAvailable,
+      available: isGeminiConfigured(),
       model: process.env.GEMINI_MODEL || 'gemini-3.8-flash',
     },
     antigravityCli: {
@@ -40,138 +40,67 @@ export function getProviderCapabilities() {
   };
 }
 
-/**
- * Extract Micro-SaaS ideas using the requested provider ('auto', 'gemini', or 'antigravity-cli').
- * @param {string} niche
- * @param {Array<{ title: string, url: string, content: string }>} snippets
- * @param {{ provider?: string, signal?: AbortSignal, onFallback?: (reason: string) => void }} [options]
- */
-export async function extractIdeasWithProvider(niche, snippets, options = {}) {
-  const {
-    signal,
-    onFallback,
-    existingIdeas = [],
-    industry = '',
-    researchDepth = 'deep',
-  } = options;
-  const requested = (options.provider || process.env.AI_PROVIDER || 'auto')
+function resolveRequestedProvider(provider) {
+  const requested = String(provider || process.env.AI_PROVIDER || 'auto')
     .trim()
     .toLowerCase();
-  const provider = VALID_PROVIDERS.has(requested) ? requested : 'auto';
+  return VALID_PROVIDERS.has(requested) ? requested : 'auto';
+}
 
-  const extractOpts = { signal, existingIdeas, industry, researchDepth };
+/**
+ * Run a task on the requested provider. In 'auto' mode prefer the Gemini API and
+ * fall back to Antigravity CLI (`agy`) when Gemini is missing or fails.
+ */
+async function runWithProviderFallback(options, geminiFn, agyFn) {
+  const { signal, onFallback } = options;
+  const provider = resolveRequestedProvider(options.provider);
 
   if (provider === 'gemini') {
-    const result = await extractMicroSaaSIdeas(niche, snippets, extractOpts);
-    return { ...result, fallbackUsed: false };
+    return { ...(await geminiFn(options)), fallbackUsed: false };
   }
 
   if (provider === 'antigravity-cli') {
-    const result = await extractIdeasWithAntigravityCli(niche, snippets, extractOpts);
-    return { ...result, fallbackUsed: false };
+    return { ...(await agyFn(options)), fallbackUsed: false };
   }
 
-  // 'auto': prefer Gemini API if configured, automatically fall back to Antigravity CLI (`agy`)
   const caps = getProviderCapabilities();
-
   if (!caps.gemini.available && caps.antigravityCli.available) {
-    const result = await extractIdeasWithAntigravityCli(niche, snippets, extractOpts);
-    return { ...result, fallbackUsed: false };
+    return { ...(await agyFn(options)), fallbackUsed: false };
   }
 
   try {
-    const result = await extractMicroSaaSIdeas(niche, snippets, extractOpts);
-    return { ...result, fallbackUsed: false };
-  } catch (geminiErr) {
-    if (geminiErr?.name === 'AbortError' || signal?.aborted) {
-      throw geminiErr;
-    }
-
-    if (!caps.antigravityCli.available) {
-      throw geminiErr;
-    }
-
+    return { ...(await geminiFn(options)), fallbackUsed: false };
+  } catch (err) {
+    if (err?.name === 'AbortError' || signal?.aborted) throw err;
+    if (!caps.antigravityCli.available) throw err;
     if (typeof onFallback === 'function') {
-      onFallback(geminiErr?.message || 'Gemini API failed');
+      onFallback(err?.message || 'Gemini API failed');
     }
-
-    const result = await extractIdeasWithAntigravityCli(niche, snippets, extractOpts);
-    return {
-      ...result,
-      fallbackUsed: true,
-      fallbackReason: geminiErr?.message || 'Gemini API error',
-    };
+    const res = await agyFn(options);
+    return { ...res, fallbackUsed: true, fallbackReason: err?.message || 'Gemini API error' };
   }
+}
+
+/**
+ * Extract Micro-SaaS ideas using the requested provider ('auto', 'gemini', or 'antigravity-cli').
+ */
+export async function extractIdeasWithProvider(niche, snippets, options = {}) {
+  return runWithProviderFallback(
+    options,
+    (o) => extractMicroSaaSIdeas(niche, snippets, o),
+    (o) => extractIdeasWithAntigravityCli(niche, snippets, o)
+  );
 }
 
 /**
  * Dynamically pick a fresh high-potential niche using the configured AI provider.
  */
 export async function suggestDynamicNicheWithProvider(options = {}) {
-  const { signal } = options;
-  const requested = (options.provider || process.env.AI_PROVIDER || 'auto')
-    .trim()
-    .toLowerCase();
-  const provider = VALID_PROVIDERS.has(requested) ? requested : 'auto';
-
-  if (provider === 'gemini') {
-    return suggestNicheWithGemini(options);
-  }
-
-  if (provider === 'antigravity-cli') {
-    return suggestNicheWithAntigravityCli(options);
-  }
-
-  const caps = getProviderCapabilities();
-  if (!caps.gemini.available && caps.antigravityCli.available) {
-    return suggestNicheWithAntigravityCli(options);
-  }
-
-  try {
-    return await suggestNicheWithGemini(options);
-  } catch (err) {
-    if (err?.name === 'AbortError' || signal?.aborted) throw err;
-    if (!caps.antigravityCli.available) throw err;
-    return suggestNicheWithAntigravityCli(options);
-  }
-}
-
-async function runWithProviderFallback(options, geminiFn, agyFn) {
-  const { signal } = options;
-  const requested = (options.provider || process.env.AI_PROVIDER || 'auto')
-    .trim()
-    .toLowerCase();
-  const provider = VALID_PROVIDERS.has(requested) ? requested : 'auto';
-
-  if (provider === 'gemini') {
-    const res = await geminiFn(options);
-    return { ...res, fallbackUsed: false };
-  }
-
-  if (provider === 'antigravity-cli') {
-    const res = await agyFn(options);
-    return { ...res, fallbackUsed: false };
-  }
-
-  const caps = getProviderCapabilities();
-  if (!caps.gemini.available && caps.antigravityCli.available) {
-    const res = await agyFn(options);
-    return { ...res, fallbackUsed: false };
-  }
-
-  try {
-    const res = await geminiFn(options);
-    return { ...res, fallbackUsed: false };
-  } catch (err) {
-    if (err?.name === 'AbortError' || signal?.aborted) throw err;
-    if (!caps.antigravityCli.available) throw err;
-    const res = await agyFn(options);
-    return { ...res, fallbackUsed: true };
-  }
+  return runWithProviderFallback(options, suggestNicheWithGemini, suggestNicheWithAntigravityCli);
 }
 
 /**
- * Distill all generated vault ideas into crisp single-line ideas using the configured AI provider.
+ * Distill vault ideas into crisp single-line ideas using the configured AI provider.
  */
 export async function distillOneLinerIdeasWithProvider(options = {}) {
   return runWithProviderFallback(
@@ -182,7 +111,7 @@ export async function distillOneLinerIdeasWithProvider(options = {}) {
 }
 
 /**
- * Research similar products, pricing, revenue estimates, and our competitive edge for a specific Idea.
+ * Research similar products, pricing, revenue estimates, and our competitive edge for an Idea.
  */
 export async function researchCompetitorsWithProvider(options = {}) {
   return runWithProviderFallback(
@@ -190,4 +119,22 @@ export async function researchCompetitorsWithProvider(options = {}) {
     researchCompetitorsWithGemini,
     researchCompetitorsWithAntigravityCli
   );
+}
+
+/**
+ * Second-pass evidence judge for freshly extracted ideas.
+ */
+export async function verifyIdeasWithProvider(options = {}) {
+  return runWithProviderFallback(options, verifyIdeasWithGemini, verifyIdeasWithAntigravityCli);
+}
+
+/**
+ * Embeddings are Gemini-only; callers fall back to lexical dedupe when unavailable.
+ */
+export function embeddingsAvailable() {
+  return isGeminiConfigured() && process.env.DISABLE_EMBEDDINGS !== 'true';
+}
+
+export async function embedTexts(texts, options = {}) {
+  return embedTextsWithGemini(texts, options);
 }

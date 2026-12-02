@@ -49,6 +49,36 @@ export class IdeaCardComponent {
     return 'score-low';
   }
 
+  get evidenceScore(): number | null {
+    return this.idea.validationScorecard?.evidenceScore ?? null;
+  }
+
+  get verificationLabel(): string | null {
+    switch (this.idea.verification?.status) {
+      case 'supported':
+        return 'Evidence checked';
+      case 'unchecked':
+        return 'Evidence not checked';
+      default:
+        return null;
+    }
+  }
+
+  get verificationTitle(): string {
+    const v = this.idea.verification;
+    if (!v) return '';
+    if (v.status === 'supported') {
+      return `A second AI pass confirmed the cited posts show this problem${v.confidence ? ` (confidence ${v.confidence}/10)` : ''}. ${v.reason}`.trim();
+    }
+    return 'The evidence check did not run for this idea; review the cited posts yourself.';
+  }
+
+  competitorVerificationLabel(v?: string): string {
+    if (v === 'live-signal') return 'Seen in live search';
+    if (v === 'site-checked') return 'Website checked';
+    return 'Unverified';
+  }
+
   formatSourceLabel(url: string): string {
     try {
       const parsed = new URL(url);

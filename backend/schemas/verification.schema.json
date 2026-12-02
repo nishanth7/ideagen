@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "verdicts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer",
+            "description": "Index of the idea being judged (as given in the prompt)."
+          },
+          "supported": {
+            "type": "boolean",
+            "description": "True only if the quoted evidence clearly shows this exact pain point."
+          },
+          "confidence": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "description": "1-10 confidence that the evidence supports the idea."
+          },
+          "reason": {
+            "type": "string",
+            "description": "One short sentence explaining the verdict."
+          }
+        },
+        "required": ["index", "supported", "confidence", "reason"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["verdicts"],
+  "additionalProperties": false
+}

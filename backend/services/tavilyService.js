@@ -1,4 +1,10 @@
-import { inferPlatformFromUrl } from './webFetchUtils.js';
+import {
+  createAbortError,
+  createTimeoutError,
+  inferPlatformFromUrl,
+  withRetry,
+  withTimeoutSignal,
+} from './webFetchUtils.js';
 
 const TAVILY_SEARCH_ENDPOINT = 'https://api.tavily.com/search';
 const TAVILY_USAGE_ENDPOINT = 'https://api.tavily.com/usage';
@@ -24,11 +30,39 @@ export function buildPainPointQueries(niche, deep = true) {
   return base;
 }
 
-function createAbortError() {
-  const error = new Error('Scan stopped by user.');
-  error.name = 'AbortError';
-  error.statusCode = 499;
-  return error;
+const TAVILY_TIMEOUT_MS = 30_000;
+
+/**
+ * POST to Tavily with a hard timeout and retry on 429/5xx (failed calls are not billed).
+ */
+async function tavilyPost(body, { signal, timeoutMs = TAVILY_TIMEOUT_MS } = {}) {
+  return withRetry(
+    async () => {
+      const t = withTimeoutSignal(signal, timeoutMs);
+      try {
+        const response = await fetch(TAVILY_SEARCH_ENDPOINT, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: t.signal,
+          body: JSON.stringify(body),
+        });
+        if (!response.ok) {
+          const bodyText = await response.text().catch(() => '');
+          const error = new Error(`Tavily API error (${response.status}): ${bodyText.slice(0, 200) || response.statusText}`);
+          error.status = response.status;
+          throw error;
+        }
+        return await response.json();
+      } catch (err) {
+        if (signal?.aborted) throw createAbortError();
+        if (t.didTimeout()) throw createTimeoutError('Tavily search', timeoutMs);
+        throw err;
+      } finally {
+        t.cleanup();
+      }
+    },
+    { retries: 1, baseDelayMs: 1200, signal }
+  );
 }
 
 /**
@@ -60,13 +94,8 @@ export async function searchPainPoints(niche, options = {}) {
 
   const settled = await Promise.allSettled(
     queries.map(async (query) => {
-      const response = await fetch(TAVILY_SEARCH_ENDPOINT, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        signal,
-        body: JSON.stringify({
+      const data = await tavilyPost(
+        {
           api_key: apiKey,
           query,
           search_depth: deep ? 'advanced' : 'basic',
@@ -74,15 +103,9 @@ export async function searchPainPoints(niche, options = {}) {
           include_answer: false,
           include_raw_content: false,
           include_usage: true,
-        }),
-      });
-
-      if (!response.ok) {
-        const bodyText = await response.text().catch(() => '');
-        throw new Error(`Tavily API error (${response.status}): ${bodyText || response.statusText}`);
-      }
-
-      const data = await response.json();
+        },
+        { signal }
+      );
       const queryCredits = Number.isFinite(Number(data?.usage?.credits))
         ? Number(data.usage.credits)
         : 1;
@@ -100,6 +123,8 @@ export async function searchPainPoints(niche, options = {}) {
           platform: inferPlatformFromUrl(item.url, query),
           content: String(item.content || '').slice(0, 1100),
           query,
+          postedAt: item.published_date ? new Date(item.published_date).toISOString() : null,
+          painScore: 6,
         });
       }
 
@@ -146,6 +171,14 @@ export async function searchPainPoints(niche, options = {}) {
   return {
     snippets,
     creditsUsed,
+    sourceStatus: [
+      {
+        source: 'Tavily Web Search',
+        ok: errors.length < queries.length,
+        count: snippets.length,
+        error: errors.length ? `${errors.length}/${queries.length} queries failed: ${errors[0]}` : null,
+      },
+    ],
     queriesExecuted: completed,
     researchDepth: deep ? 'deep' : 'standard',
     platformsSearched: Object.keys(platformCounts),
@@ -164,11 +197,8 @@ export async function searchCompetitorWebWithTavily(query, { signal } = {}) {
   }
 
   try {
-    const response = await fetch(TAVILY_SEARCH_ENDPOINT, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal,
-      body: JSON.stringify({
+    const data = await tavilyPost(
+      {
         api_key: apiKey,
         query: `"${query}" software alternatives pricing G2 OR Capterra`,
         search_depth: 'basic',
@@ -176,10 +206,9 @@ export async function searchCompetitorWebWithTavily(query, { signal } = {}) {
         include_answer: false,
         include_raw_content: false,
         include_usage: true,
-      }),
-    });
-    if (!response.ok) return { items: [], creditsUsed: 0 };
-    const data = await response.json();
+      },
+      { signal }
+    );
     const creditsUsed = Number.isFinite(Number(data?.usage?.credits))
       ? Number(data.usage.credits)
       : 1;
@@ -215,6 +244,7 @@ export async function getTavilyAccountUsage() {
       headers: {
         Authorization: `Bearer ${apiKey}`,
       },
+      signal: AbortSignal.timeout(5000),
     });
 
     if (!response.ok) {

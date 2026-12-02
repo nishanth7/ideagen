@@ -4,7 +4,7 @@
   "properties": {
     "ideas": {
       "type": "array",
-      "minItems": 2,
+      "minItems": 1,
       "maxItems": 4,
       "items": {
         "type": "object",
@@ -27,44 +27,11 @@
           },
           "incumbentTools": {
             "type": "array",
-            "items": { "type": "string" },
-            "description": "0 to 3 named existing tools, spreadsheets, or competitors mentioned in the snippets."
-          },
-          "similarProducts": {
-            "type": "array",
-            "maxItems": 4,
-            "description": "0 to 4 real existing competing software products solving this problem (return empty array [] if only spreadsheets/manual work exist; never invent fake tools).",
             "items": {
-              "type": "object",
-              "properties": {
-                "name": {
-                  "type": "string",
-                  "description": "Real existing product or SaaS name (e.g., Jobber, Calendly, FreshBooks)."
-                },
-                "pricing": {
-                  "type": "string",
-                  "description": "Typical public pricing tier (e.g., \"From $29/mo\", \"$49-$149/mo\", \"Free / $15/mo\")."
-                },
-                "estimatedRevenue": {
-                  "type": "string",
-                  "description": "Honest ballpark scale or reported ARR/MRR estimate (e.g., \"~$10M-$50M ARR (VC-backed)\", \"Est. $10k-$40k MRR (indie)\", \"Not publicly disclosed\"). Never fabricate exact private revenue."
-                },
-                "weakness": {
-                  "type": "string",
-                  "description": "Main user complaint or gap with this competitor in plain English."
-                },
-                "ourAdvantage": {
-                  "type": "string",
-                  "description": "Exact wedge our Micro-SaaS has over this product (simpler, cheaper, niche-focused)."
-                },
-                "url": {
-                  "type": "string",
-                  "description": "Official product homepage URL if confident, or empty string \"\"."
-                }
-              },
-              "required": ["name", "pricing", "estimatedRevenue", "weakness", "ourAdvantage", "url"],
-              "additionalProperties": false
-            }
+              "type": "string"
+            },
+            "description": "0 to 3 existing tools or competitors that are NAMED IN THE SNIPPETS. Do not add tools from memory.",
+            "maxItems": 3
           },
           "ourAdvantageSummary": {
             "type": "string",
@@ -106,8 +73,12 @@
           },
           "sourceUrls": {
             "type": "array",
-            "items": { "type": "string" },
-            "description": "1 to 3 exact URLs from the provided search snippets."
+            "items": {
+              "type": "string"
+            },
+            "description": "1 to 4 exact URLs copied verbatim from the evidence snippets that show this pain point.",
+            "minItems": 1,
+            "maxItems": 4
           }
         },
         "required": [
@@ -116,7 +87,6 @@
           "proposedMicroSaaS",
           "monetizationModel",
           "incumbentTools",
-          "similarProducts",
           "ourAdvantageSummary",
           "revenuePotential",
           "painFrequency",
@@ -130,6 +100,8 @@
       }
     }
   },
-  "required": ["ideas"],
+  "required": [
+    "ideas"
+  ],
   "additionalProperties": false
 }

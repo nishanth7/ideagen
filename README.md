@@ -126,6 +126,33 @@ The Angular dev server binds `0.0.0.0:4300` and proxies `/api` directly to the b
 
 Set `APP_PASSCODE` in `backend/.env` to protect your `/api` endpoints, Auto-Radar controls, and vault behind a One UI passcode unlock screen. Leave it unset for open local development.
 
+When `APP_PASSCODE` is set, also set a random `AUTH_SECRET` (otherwise logins reset on every restart). Failed logins are rate-limited per IP (8 per 15 minutes), and the server-status stream uses short-lived stream-only tokens instead of putting your login token in the URL.
+
+## How Results Are Kept Reliable
+
+Every scan (manual or Auto-Radar) runs the same pipeline:
+
+1. **Search** — Reddit, Hacker News, StackExchange, GitHub Issues, App Store 1–3★ reviews and WordPress plugin gaps (plus Tavily if selected). Results must mention the niche, must be newer than `SEARCH_MAX_AGE_DAYS` (default 2 years), and carry their post date and upvote/reply counts. Each source's success or failure is reported back to the UI.
+2. **Extract** — one shared prompt for Gemini and the Antigravity CLI. Ideas must cite URLs copied from the evidence; ideas whose citations don't exist are dropped (no fallback citations), and "existing tools" must be named in the evidence.
+3. **Score** — the 50-point total is 70% the AI's own scores and 30% a measured **evidence score** (number of independent sources, platforms, engagement, recency, complaint language).
+4. **Filter** — quality gate (solo buildability and total score), word-overlap dedupe against the last 300 ideas, then **semantic dedupe** with Gemini embeddings against the whole vault.
+5. **Verify** — a second AI pass checks each idea against its quoted evidence and drops unsupported ones (`VERIFY_IDEAS=false` to disable).
+
+Competitor research only keeps products that appear in live search results or whose homepage responds; the card shows which check each product passed.
+
+All AI and search calls have timeouts and retry on rate limits/5xx; Auto-Radar cycles are capped by `AUTO_RADAR_MAX_RUN_MS`. See `backend/.env.example` for every setting.
+
+### Tests and quality evaluation
+
+```bash
+cd backend
+npm test                                   # unit tests (no network, no database)
+npm run eval -- export --all --min 10      # turn stored search results into fixtures
+npm run eval -- run                        # re-run extraction + verification on fixtures, print metrics
+```
+
+`eval run` never writes to MongoDB. It reports citation validity, verification pass rate, average evidence score and token use, and saves a JSON report to `backend/eval/reports/` so you can compare prompt or model changes.
+
 ## 4. Automatic Pull, `npm install`, & Restart on Every GitHub Push
 
 Every push to `main` can automatically run `git pull`, `npm install` (backend + frontend), `npm run build`, and restart `painpoint-backend` (which serves both `/api` and the built Angular frontend on port `5000`) via **PM2**.
@@ -171,7 +198,8 @@ Then in GitHub (**Settings -> Webhooks -> Add webhook**):
 ## API Endpoints
 
 - `POST /api/research/stream` — Streams real-time scan progress via SSE (`preparing`, `searching`, `analyzing`, `saving`, `complete`) with client-side abort (`Stop Scan`), Tavily credit counts, and Gemini token metrics.
-- `POST /api/research` — Body `{ "niche": "Embedded / IoT" }`. Runs 3 high-intent Tavily searches, extracts 3–5 structured Micro-SaaS ideas via `gemini-3.8-flash`, saves them to MongoDB, and returns them with `scanUsage`.
+- `POST /api/research` — Body `{ "niche": "Embedded / IoT" }`. Runs the full search → extract → filter → verify pipeline, saves the surviving ideas to MongoDB, and returns them with `scanUsage`, `sourceStatus`, `filterStats` and `warnings`.
+- `POST /api/auth/stream-token` — Returns a 10-minute token accepted only by `GET …/stream` endpoints (for `EventSource`).
 - `GET /api/usage` — Returns cumulative tracked Tavily credits and Gemini tokens plus live Tavily account credit usage (`GET https://api.tavily.com/usage`).
 - `GET /api/ideas` — Returns saved ideas sorted newest-first. Supports optional query parameters `?niche=...` and `?bookmarked=true`.
 - `PATCH /api/ideas/:id/bookmark` — Toggles `isBookmarked` on an idea.

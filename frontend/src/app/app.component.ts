@@ -848,7 +848,7 @@ export class AppComponent implements OnInit, OnDestroy {
             ? ` across ${res.platformsSearched.length} platforms (${res.platformsSearched.slice(0, 4).join(', ')})`
             : '';
           this.statusMessage.set(
-            `Competitor research complete: found ${count} similar product${count === 1 ? '' : 's'} from ${res.liveSignalsCount} live signals${platText}.`
+            `Competitor research complete: found ${count} verified similar product${count === 1 ? '' : 's'} from ${res.liveSignalsCount} live signals${platText}.${res.unverifiedDropped?.length ? ` Dropped ${res.unverifiedDropped.length} unconfirmed name(s): ${res.unverifiedDropped.join(', ')}.` : ''}`
           );
           this.expandedTableIdeaId.set(res.idea._id);
           this.researchingIds.update((prev) => {
@@ -958,8 +958,19 @@ export class AppComponent implements OnInit, OnDestroy {
           const platNote = res.platformsSearched?.length
             ? ` across ${res.platformsSearched.length} platforms (${res.platformsSearched.slice(0, 5).join(', ')})`
             : '';
+          const stats = res.filterStats;
+          const filteredParts = stats
+            ? [
+                stats.rejectedNoEvidence ? `${stats.rejectedNoEvidence} without valid citations` : '',
+                stats.rejectedLowQuality ? `${stats.rejectedLowQuality} low-score` : '',
+                stats.duplicates ? `${stats.duplicates} duplicate` : '',
+                stats.rejectedUnsupported ? `${stats.rejectedUnsupported} not supported by evidence` : '',
+              ].filter(Boolean)
+            : [];
+          const filteredNote = filteredParts.length ? ` Filtered out: ${filteredParts.join(', ')}.` : '';
+          const warningNote = res.warnings?.length ? ` ⚠ ${res.warnings.join(' · ')}` : '';
           this.statusMessage.set(
-            `Found ${res.ideas.length} unique Micro-SaaS opportunities from ${res.snippetsAnalyzed} live signals${platNote} for "${res.niche}"${viaNote}.`
+            `Found ${res.ideas.length} evidence-backed Micro-SaaS opportunities from ${res.snippetsAnalyzed} live signals${platNote} for "${res.niche}"${viaNote}.${filteredNote}${warningNote}`
           );
         },
         onError: (message) => {

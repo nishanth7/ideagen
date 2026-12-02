@@ -1,9 +1,246 @@
+import { scorePainSignal } from './freeSearchService.js';
 import { inferPlatformFromUrl } from './webFetchUtils.js';
 
 function clampScore(value, fallback = 6) {
   const num = Number(value);
   return Number.isFinite(num) ? Math.min(10, Math.max(1, Math.round(num))) : fallback;
 }
+
+/**
+ * Canonical form for URL comparison: models often add/drop a trailing slash,
+ * "www." or switch http/https when copying citations.
+ */
+export function canonicalUrl(url) {
+  const raw = String(url || '').trim();
+  if (!raw) return '';
+  try {
+    const u = new URL(raw);
+    const host = u.hostname.replace(/^www\./, '').toLowerCase();
+    const pathname = u.pathname.replace(/\/+$/, '');
+    return `${host}${pathname}${u.search}${u.hash}`.toLowerCase();
+  } catch {
+    return raw.toLowerCase().replace(/\/+$/, '');
+  }
+}
+
+function formatDate(iso) {
+  if (!iso) return 'unknown date';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? 'unknown date' : d.toISOString().slice(0, 10);
+}
+
+function formatEngagement(engagement) {
+  if (!engagement) return '';
+  const parts = [];
+  if (engagement.score) parts.push(`${engagement.score} upvotes`);
+  if (engagement.comments) parts.push(`${engagement.comments} replies`);
+  return parts.length ? ` | ${parts.join(', ')}` : '';
+}
+
+// ---------------------------------------------------------------------------
+// Prompts (shared by Gemini API and Antigravity CLI so both behave the same)
+// ---------------------------------------------------------------------------
+
+export const EXTRACTION_LIMITS = {
+  deep: { maxSnippets: 28, maxSnippetChars: 900, maxTotalChars: 26000 },
+  standard: { maxSnippets: 14, maxSnippetChars: 900, maxTotalChars: 14000 },
+};
+
+export function formatEvidenceSnippets(snippets = [], researchDepth = 'deep') {
+  const limits = EXTRACTION_LIMITS[researchDepth] || EXTRACTION_LIMITS.deep;
+  return snippets
+    .slice(0, limits.maxSnippets)
+    .map(
+      (s, index) =>
+        `[${index + 1}] [${s.platform || 'Web'} | ${formatDate(s.postedAt)}${formatEngagement(s.engagement)}] Title: ${s.title}\nURL: ${s.url}\nSnippet: ${String(s.content || '').slice(0, limits.maxSnippetChars)}`
+    )
+    .join('\n\n')
+    .slice(0, limits.maxTotalChars);
+}
+
+export function buildIdeaExtractionPrompt({ niche, snippets = [], existingIdeas = [], researchDepth = 'deep' }) {
+  const existingNote = existingIdeas.length
+    ? [
+        ``,
+        `Already Saved Ideas (DO NOT repeat, rephrase, or produce variants of these):`,
+        ...existingIdeas.slice(0, 12).map((e) => `- [${e.niche}] ${e.problemSummary}`),
+      ]
+    : [];
+
+  return [
+    `You are a practical, skeptical Micro-SaaS advisor helping a solo indie developer find clear, buildable SaaS products.`,
+    `Analyze the live internet evidence snippets below for the niche: "${niche}".`,
+    `Identify 2 to 4 genuinely DISTINCT Micro-SaaS ideas, each grounded in a DIFFERENT real user frustration shown in the snippets.`,
+    `If the evidence only supports 1 solid idea, return 1. Never pad the list with weak or speculative ideas.`,
+    ``,
+    `EVIDENCE RULES (most important):`,
+    `- Every idea MUST cite 1-4 sourceUrls copied EXACTLY from the "URL:" lines below. Prefer ideas backed by 2+ independent snippets.`,
+    `- Only use snippets where real users/practitioners describe the problem. Ignore vendor marketing, product launches, and listicles.`,
+    `- incumbentTools: only tools actually NAMED in the snippets (or "spreadsheets"/"email"). Do not add tools from memory.`,
+    `- Do not invent statistics, prices users pay, or time wasted that is not in the snippets.`,
+    `- Prefer recent snippets and ones with more upvotes/replies; treat old or zero-engagement posts as weaker evidence.`,
+    ``,
+    `CLARITY RULES:`,
+    `- Simple, everyday English. No unexplained acronyms or jargon (say "insurance certificate", not "COI").`,
+    `- problemSummary: 1-2 sentences describing what the person is stuck doing manually today.`,
+    `- proposedMicroSaaS: the concrete 2-6 week MVP (e.g., "A simple upload portal with automated SMS/email reminders..."). No buzzwords like "AI co-pilot" or "unified platform".`,
+    `- SKIP ideas needing government licenses, medical/legal/HIPAA compliance, or deep enterprise IT integrations.`,
+    `- ourAdvantageSummary: why buyers would switch from their current workaround. revenuePotential: realistic solo MRR math like "120 users × $29/mo = ~$3.5k MRR".`,
+    ``,
+    `SCORING (be honest — most ideas should land 4-7):`,
+    `- 9-10 ONLY when snippets show users paying money today or losing 5+ hours/week.`,
+    `- 5-7 for moderate, clearly described pain. 1-4 when evidence is thin or indirect.`,
+    `- soloBuildability 1-4 if regulated, hardware-bound, or enterprise-integration heavy.`,
+    ...existingNote,
+    ``,
+    `Evidence Snippets:`,
+    formatEvidenceSnippets(snippets, researchDepth),
+  ].join('\n');
+}
+
+export function buildNicheSuggestionPrompt({
+  targetIndustry = null,
+  excludedNiches = [],
+  topIdeas = [],
+  trendingTitles = [],
+} = {}) {
+  return [
+    `You are an autonomous Micro-SaaS market scout.`,
+    targetIndustry
+      ? `Target Industry Sector: "${targetIndustry}". Pick ONE crisp, searchable 2 to 3 word workflow topic INSIDE "${targetIndustry}" (example style: "dental billing", "freight detention", "shopify returns", "HVAC estimating").`
+      : `Pick ONE crisp, searchable 2 to 3 word B2B or prosumer workflow topic.`,
+    `Base your pick on a frustration visible in the Live Practitioner Threads below when possible.`,
+    `Keep it short (2-3 everyday words) so forum searches match real discussions. Avoid jargon phrases.`,
+    `Do NOT pick any niche already in Excluded Niches (or minor rewordings of them).`,
+    ``,
+    `Excluded Niches: ${excludedNiches.length ? excludedNiches.join(', ') : 'None yet'}`,
+    ``,
+    `Already Discovered Ideas (avoid overlap):`,
+    topIdeas.length
+      ? topIdeas.slice(0, 6).map((i) => `- ${i.niche}: ${i.problemSummary}`).join('\n')
+      : '- None yet',
+    ``,
+    `Live Practitioner Threads Spotted Right Now:`,
+    trendingTitles.length
+      ? trendingTitles.slice(0, 12).map((t) => `- ${t}`).join('\n')
+      : `- ${targetIndustry || 'Small business workflows'}`,
+  ].join('\n');
+}
+
+export function buildIdeaVerificationPrompt({ ideas = [] }) {
+  const blocks = ideas.map((idea, index) => {
+    const quotes = (idea.evidenceQuotes || [])
+      .map((q, i) => `   Quote ${i + 1} (${q.url}): "${String(q.quote || '').slice(0, 450)}"`)
+      .join('\n');
+    return [
+      `[Idea ${index}]`,
+      `   Target customer: ${idea.targetCustomer}`,
+      `   Claimed problem: ${idea.problemSummary}`,
+      `   Proposed product: ${idea.proposedMicroSaaS}`,
+      quotes || '   (no quotes)',
+    ].join('\n');
+  });
+
+  return [
+    `You are a strict fact-checker reviewing startup ideas that another AI generated from web snippets.`,
+    `For EACH idea, decide whether the quoted evidence actually shows real people experiencing the claimed problem.`,
+    ``,
+    `Mark supported = false when ANY of these is true:`,
+    `- The quotes are about a different problem, or only loosely related to it.`,
+    `- The quotes are vendor marketing, a product announcement, or a listicle rather than a user describing pain.`,
+    `- The idea's key claim (who suffers, what they do manually today) is not visible in the quotes.`,
+    `Mark supported = true only when a reader of the quotes would agree this problem is real for this customer.`,
+    `confidence: 1-10. reason: one short sentence. Return one verdict per idea using the same index numbers.`,
+    ``,
+    blocks.join('\n\n'),
+  ].join('\n');
+}
+
+export function buildCompetitorResearchPrompt({ idea, competitorSnippets = [] }) {
+  const snippetsText = competitorSnippets.length
+    ? competitorSnippets
+        .map(
+          (s, idx) =>
+            `[${idx + 1}] (${s.source}) ${s.name}${s.url ? ` | URL: ${s.url}` : ''}\n${s.summary}`
+        )
+        .join('\n\n')
+    : 'No matching competitor listings were returned by live search.';
+
+  const knownTools = Array.isArray(idea?.incumbentTools) && idea.incumbentTools.length
+    ? idea.incumbentTools.join(', ')
+    : 'None listed yet';
+
+  return [
+    `You are a careful Micro-SaaS market analyst helping a solo developer evaluate competition and realistic revenue.`,
+    ``,
+    `OUR IDEA:`,
+    `- Niche: ${idea.niche}${idea.industry ? ` (${idea.industry})` : ''}`,
+    `- Target Customer: ${idea.targetCustomer}`,
+    `- Problem: ${idea.problemSummary}`,
+    `- Our Product Pitch: ${idea.proposedMicroSaaS}`,
+    `- Proposed Pricing: ${idea.monetizationModel}`,
+    `- Tools mentioned by users: ${knownTools}`,
+    ``,
+    `LIVE WEB & APP STORE COMPETITOR SIGNALS:`,
+    snippetsText,
+    ``,
+    `INSTRUCTIONS (STRICT HONESTY):`,
+    `1. List 0 to 5 competing products ("similarProducts") that solve a similar workflow today. STRONGLY prefer products that appear in the signals above. You may add a well-known product from memory only if you are certain it exists and its exact name is correct. NEVER invent names. If buyers mainly use spreadsheets/WhatsApp, return [].`,
+    `2. For EACH product:`,
+    `   - pricing: public starting/typical price if shown in the signals or widely known; otherwise "Unknown".`,
+    `   - estimatedRevenue: only a scale cue grounded in the signals (e.g., "~1,200 App Store reviews", "10k+ WordPress installs", "VC-backed") or "Not publicly disclosed". NEVER fabricate revenue numbers.`,
+    `   - weakness: main user complaint — quote the signals when possible.`,
+    `   - ourAdvantage: concrete 1-sentence reason a small customer would pick OUR focused product instead.`,
+    `   - url: copy the exact URL from the signals if present, else the official homepage only if certain, else "".`,
+    `3. ourAdvantageSummary: 1-2 plain-English sentences on our strongest edge vs. all alternatives combined.`,
+    `4. revenuePotential: realistic solo-founder year-1 goal with unit math (e.g., "$3,000–$6,000 MRR (~100–200 shops × $29/mo)"). No hype.`,
+  ].join('\n');
+}
+
+export function buildOneLinerPrompt({ ideas = [], existingOneLiners = [], focus = '' }) {
+  const ideaLines = ideas
+    .slice(0, 75)
+    .map((idea, i) => {
+      const score = idea.validationScorecard?.totalScore
+        ? `${idea.validationScorecard.totalScore}/50`
+        : `${idea.willingnessToPayScore}/10`;
+      const evidence = idea.validationScorecard?.evidenceScore
+        ? `, evidence ${idea.validationScorecard.evidenceScore}/10`
+        : '';
+      const sector = idea.industry ? `${idea.industry} / ${idea.niche}` : idea.niche;
+      return `[${i + 1}] (${sector} | ${score}${evidence}) Buyer: ${idea.targetCustomer} | Pain: ${idea.problemSummary} | Pitch: ${idea.proposedMicroSaaS} | Price: ${idea.monetizationModel}`;
+    })
+    .join('\n')
+    .slice(0, 14000);
+
+  const existingLines = existingOneLiners
+    .slice(0, 25)
+    .map((o) => `- ${o.oneLiner}`)
+    .join('\n');
+
+  return [
+    `You are a practical Micro-SaaS advisor helping a solo indie developer.`,
+    `Review the generated ideas below and distill the 6 to 12 BEST, easiest-to-understand, solo-buildable SINGLE-LINE SaaS ideas.`,
+    `Prefer ideas with higher evidence scores. Do not invent new problems that are not in the list.`,
+    focus?.trim()
+      ? `Focus Filter / Research Angle: "${focus.trim()}". Prioritize ideas matching this angle.`
+      : `Prioritize simple, everyday B2B/creator/small-business tools a solo developer can understand in 3 seconds and build in 2–6 weeks (skip obscure regulated/legal/medical/enterprise jargon).`,
+    ``,
+    `Rules:`,
+    `- Write in PLAIN, CLEAR English. NO obscure acronyms (say "insurance certificate", "court deadline", etc.).`,
+    `- Each oneLiner MUST be 1 crisp sentence (max ~140 chars): [Who it's for] + [What simple tool does] + [Why they pay].`,
+    `- Score honestly (reserve 9-10 for standout simple, high-demand ideas; score hard/obscure ideas lower).`,
+    `- Keep niche short (2-3 words) so the user can launch deeper live web research on it with 1 click.`,
+    existingLines ? `\nExisting One-Liners (DO NOT repeat or rephrase these):\n${existingLines}` : ``,
+    ``,
+    `Generated Vault Ideas (${ideas.length} total, showing top ${Math.min(75, ideas.length)}):`,
+    ideaLines,
+  ].join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// Normalizers
+// ---------------------------------------------------------------------------
 
 export function normalizeSimilarProducts(rawList = []) {
   if (!Array.isArray(rawList)) return [];
@@ -23,7 +260,7 @@ export function normalizeSimilarProducts(rawList = []) {
 
     cleaned.push({
       name: name.slice(0, 80),
-      pricing: String(item?.pricing || 'Check pricing').trim().slice(0, 80),
+      pricing: String(item?.pricing || 'Unknown').trim().slice(0, 80),
       estimatedRevenue: String(item?.estimatedRevenue || 'Not publicly disclosed').trim().slice(0, 110),
       weakness: String(item?.weakness || '').trim().slice(0, 200),
       ourAdvantage: String(item?.ourAdvantage || '').trim().slice(0, 220),
@@ -34,121 +271,151 @@ export function normalizeSimilarProducts(rawList = []) {
   return cleaned;
 }
 
-export function buildCompetitorResearchPrompt({ idea, competitorSnippets = [] }) {
-  const snippetsText = competitorSnippets.length
-    ? competitorSnippets
-        .map(
-          (s, idx) =>
-            `[${idx + 1}] (${s.source}) ${s.name}${s.url ? ` | URL: ${s.url}` : ''}\n${s.summary}`
-        )
-        .join('\n\n')
-    : 'No matching App Store/WordPress/forum competitor listings returned — rely strictly on verified real-world SaaS products you know exist, or return [] if buyers mainly hack spreadsheets/manual work.';
+const GENERIC_WORKAROUNDS = /^(spreadsheets?|excel|google sheets|email|whatsapp|pen and paper|paper|manual( work)?|notebooks?|text messages?|sms)$/i;
 
-  const knownTools = Array.isArray(idea?.incumbentTools) && idea.incumbentTools.length
-    ? idea.incumbentTools.join(', ')
-    : 'None listed yet';
+/**
+ * Keep only incumbent tools that are actually named in the evidence (hallucination guard).
+ */
+export function filterToolsMentionedInEvidence(tools = [], snippets = []) {
+  const corpus = snippets
+    .map((s) => `${s.title || ''} ${s.content || ''}`)
+    .join(' \n ')
+    .toLowerCase();
+  return tools.filter((tool) => {
+    const t = String(tool || '').trim();
+    if (!t) return false;
+    if (GENERIC_WORKAROUNDS.test(t)) return true;
+    return corpus.includes(t.toLowerCase());
+  });
+}
 
-  return [
-    `You are a practical Micro-SaaS market analyst helping a solo developer evaluate competition and realistic revenue.`,
-    ``,
-    `OUR IDEA:`,
-    `- Niche: ${idea.niche}${idea.industry ? ` (${idea.industry})` : ''}`,
-    `- Target Customer: ${idea.targetCustomer}`,
-    `- Problem: ${idea.problemSummary}`,
-    `- Our Product Pitch: ${idea.proposedMicroSaaS}`,
-    `- Proposed Pricing: ${idea.monetizationModel}`,
-    `- Previously Mentioned Tools: ${knownTools}`,
-    ``,
-    `LIVE WEB & APP STORE COMPETITOR SIGNALS:`,
-    snippetsText,
-    ``,
-    `INSTRUCTIONS (STRICT HONESTY & CLARITY):`,
-    `1. List 0 to 5 REAL existing competing products ("similarProducts") that solve a similar workflow today (from the signals above OR well-known real SaaS tools like Jobber, Calendly, FreshBooks, etc.). NEVER invent fake company names. If people only use spreadsheets/WhatsApp and no real SaaS fits, return similarProducts: [].`,
-    `2. For EACH similar product:`,
-    `   - pricing: realistic public starting/typical price (e.g., "From $49/mo", "$15–$45/mo", "Free / $19/mo").`,
-    `   - estimatedRevenue: honest ballpark scale or reported ARR/MRR + cue (e.g., "~$100M+ ARR (VC-backed)", "Est. $15k–$40k MRR (indie)", "~1,200 reviews (est. $20k+/mo)", or "Not publicly disclosed"). NEVER fabricate fake exact revenue numbers.`,
-    `   - weakness: main user complaint (e.g., expensive, complex setup, built for large teams, outdated UI).`,
-    `   - ourAdvantage: concrete 1-sentence reason a small customer would pick OUR focused Micro-SaaS instead of that competitor.`,
-    `   - url: exact verified URL from the signals above (or official homepage if certain), otherwise "".`,
-    `3. ourAdvantageSummary: 1-2 plain-English sentences explaining our strongest edge vs. all alternatives/spreadsheets combined.`,
-    `4. revenuePotential: realistic solo-founder year-1 revenue goal with clear unit math (e.g., "$3,000–$6,000 MRR (~100–200 shops × $29/mo)"). Do NOT hype unrealistic multi-million targets.`,
-  ].join('\n');
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Deterministic 1-10 evidence strength from the snippets an idea cites:
+ * number of independent sources, platform diversity, engagement, recency,
+ * and complaint language. Independent of the model's self-assessment.
+ */
+export function computeEvidenceScore(citedSnippets = [], now = Date.now()) {
+  if (citedSnippets.length === 0) return 1;
+
+  const distinctSources = new Set(citedSnippets.map((s) => canonicalUrl(s.url))).size;
+  const sourcePts = distinctSources >= 3 ? 3.5 : distinctSources === 2 ? 2.5 : 1;
+
+  const platforms = new Set(citedSnippets.map((s) => s.platform || inferPlatformFromUrl(s.url))).size;
+  const platformPts = platforms >= 3 ? 1.5 : platforms === 2 ? 1 : 0;
+
+  const engagementTotal = citedSnippets.reduce(
+    (sum, s) => sum + (Number(s.engagement?.score) || 0) + 2 * (Number(s.engagement?.comments) || 0),
+    0
+  );
+  const engagementPts = Math.min(2, Math.log10(1 + engagementTotal) / 1.5);
+
+  const ages = citedSnippets
+    .map((s) => (s.postedAt ? new Date(s.postedAt).getTime() : NaN))
+    .filter((t) => Number.isFinite(t))
+    .map((t) => (now - t) / DAY_MS);
+  let recencyPts = 0.5;
+  if (ages.length > 0) {
+    const newest = Math.min(...ages);
+    recencyPts = newest <= 180 ? 1.5 : newest <= 365 ? 1 : newest <= 730 ? 0.5 : 0;
+  }
+
+  const maxPain = Math.max(...citedSnippets.map((s) => scorePainSignal(`${s.title || ''} ${s.content || ''}`)));
+  const painPts = Math.min(1.5, (maxPain / 12) * 1.5);
+
+  const total = sourcePts + platformPts + engagementPts + recencyPts + painPts;
+  return Math.min(10, Math.max(1, Math.round(total)));
 }
 
 /**
- * Normalize AI-extracted Micro-SaaS ideas, attach verbatim evidence quotes from snippets,
- * and compute the 50-point behavioral validation scorecard.
+ * Blend the model's five self-assessed scores (max 50) with the measured
+ * evidence score (1-10) into a 50-point total: 70% model, 30% evidence.
+ */
+export function blendTotalScore(modelTotal, evidenceScore) {
+  const blended = Math.round(modelTotal * 0.7 + evidenceScore * 1.5);
+  return Math.min(50, Math.max(5, blended));
+}
+
+/**
+ * Normalize AI-extracted ideas: keep only citations that exist in the evidence,
+ * drop ideas with no valid citation, attach verbatim quotes, compute scores.
+ * @returns {{ ideas: Array, rejectedNoEvidence: number }}
  */
 export function normalizeExtractedIdeas(rawIdeas, niche, snippets, industry = '', options = {}) {
-  const { researchDepth = 'deep' } = options;
+  const { researchDepth = 'deep', now = Date.now() } = options;
   const snippetByUrl = new Map();
   for (const s of snippets) {
-    if (s?.url && !snippetByUrl.has(s.url)) {
-      snippetByUrl.set(s.url, s);
+    const key = canonicalUrl(s?.url);
+    if (key && !snippetByUrl.has(key)) {
+      snippetByUrl.set(key, s);
     }
   }
 
-  const fallbackUrls = snippets.slice(0, 2).map((s) => s.url).filter(Boolean);
+  const ideas = [];
+  let rejectedNoEvidence = 0;
 
-  return rawIdeas.slice(0, 4).map((item) => {
-    const validUrls = Array.isArray(item.sourceUrls)
-      ? item.sourceUrls.filter((url) => typeof url === 'string' && snippetByUrl.has(url))
-      : [];
+  for (const item of (Array.isArray(rawIdeas) ? rawIdeas : []).slice(0, 4)) {
+    const cited = [];
+    const seen = new Set();
+    for (const url of Array.isArray(item?.sourceUrls) ? item.sourceUrls : []) {
+      const key = canonicalUrl(url);
+      const snippet = snippetByUrl.get(key);
+      if (!snippet || seen.has(key)) continue;
+      seen.add(key);
+      cited.push(snippet);
+    }
 
-    const sourceUrls = validUrls.length > 0 ? [...new Set(validUrls)] : fallbackUrls;
+    // No fabricated fallback: an idea that cites nothing real is not saved.
+    if (cited.length === 0) {
+      rejectedNoEvidence += 1;
+      continue;
+    }
 
-    const evidenceQuotes = sourceUrls
-      .slice(0, 3)
-      .map((url) => {
-        const s = snippetByUrl.get(url);
-        if (!s) return null;
+    const sourceUrls = cited.map((s) => s.url).slice(0, 4);
+    const evidenceQuotes = cited
+      .slice(0, 4)
+      .map((s) => {
         const text = String(s.content || s.title || '').trim();
-        return text ? { url, quote: text.slice(0, 380) } : null;
+        return text ? { url: s.url, quote: text.slice(0, 380) } : null;
       })
       .filter(Boolean);
 
     const sourcePlatforms = [
-      ...new Set(
-        sourceUrls.map((url) => {
-          const s = snippetByUrl.get(url);
-          return s?.platform || inferPlatformFromUrl(url, s?.query);
-        })
-      ),
+      ...new Set(cited.map((s) => s.platform || inferPlatformFromUrl(s.url, s.query))),
     ];
 
-    const incumbentTools = Array.isArray(item.incumbentTools)
-      ? [...new Set(item.incumbentTools.map((t) => String(t || '').trim()).filter(Boolean))].slice(0, 4)
+    const rawTools = Array.isArray(item.incumbentTools)
+      ? [...new Set(item.incumbentTools.map((t) => String(t || '').trim()).filter(Boolean))]
       : [];
+    const incumbentTools = filterToolsMentionedInEvidence(rawTools, snippets).slice(0, 4);
 
-    const willingnessToPayScore = clampScore(item.willingnessToPayScore, 6);
+    const willingnessToPayScore = clampScore(item.willingnessToPayScore, 5);
     const painFrequency = clampScore(item.painFrequency, willingnessToPayScore);
     const workaroundProof = clampScore(item.workaroundProof, 5);
     const competitorWeakness = clampScore(item.competitorWeakness, 5);
-    const soloBuildability = clampScore(item.soloBuildability, 7);
+    const soloBuildability = clampScore(item.soloBuildability, 6);
 
-    const totalScore =
-      painFrequency +
-      workaroundProof +
-      competitorWeakness +
-      willingnessToPayScore +
-      soloBuildability;
+    const modelScore =
+      painFrequency + workaroundProof + competitorWeakness + willingnessToPayScore + soloBuildability;
+    const evidenceScore = computeEvidenceScore(cited, now);
+    const totalScore = blendTotalScore(modelScore, evidenceScore);
 
-    const similarProducts = normalizeSimilarProducts(item.similarProducts);
-    const mergedIncumbents =
-      incumbentTools.length > 0
-        ? incumbentTools
-        : similarProducts.map((p) => p.name).slice(0, 4);
+    const latestPost = cited
+      .map((s) => (s.postedAt ? new Date(s.postedAt) : null))
+      .filter((d) => d && !Number.isNaN(d.getTime()))
+      .sort((a, b) => b - a)[0];
 
-    return {
-      niche: niche.trim(),
+    ideas.push({
+      niche: String(niche || '').trim(),
       industry: String(industry || '').trim(),
       problemSummary: String(item.problemSummary || '').trim(),
       targetCustomer: String(item.targetCustomer || '').trim(),
       proposedMicroSaaS: String(item.proposedMicroSaaS || '').trim(),
       monetizationModel: String(item.monetizationModel || 'Subscription ($29/mo)').trim(),
       willingnessToPayScore,
-      incumbentTools: mergedIncumbents,
-      similarProducts,
+      incumbentTools,
+      similarProducts: [],
       ourAdvantageSummary: String(item.ourAdvantageSummary || '').trim(),
       revenuePotential: String(item.revenuePotential || '').trim(),
       evidenceQuotes,
@@ -157,56 +424,40 @@ export function normalizeExtractedIdeas(rawIdeas, niche, snippets, industry = ''
         workaroundProof,
         competitorWeakness,
         soloBuildability,
+        modelScore,
+        evidenceScore,
         totalScore,
       },
       sourceUrls,
       sourcePlatforms,
+      latestEvidenceAt: latestPost || null,
       researchDepth,
       signalsAnalyzedCount: snippets.length,
+      verification: { status: 'unchecked', confidence: null, reason: '' },
       isBookmarked: false,
-    };
-  });
+    });
+  }
+
+  return { ideas, rejectedNoEvidence };
 }
 
-export function buildOneLinerPrompt({ ideas = [], existingOneLiners = [], focus = '' }) {
-  const ideaLines = ideas
-    .slice(0, 75)
-    .map((idea, i) => {
-      const score = idea.validationScorecard?.totalScore
-        ? `${idea.validationScorecard.totalScore}/50`
-        : `${idea.willingnessToPayScore}/10`;
-      const sector = idea.industry ? `${idea.industry} / ${idea.niche}` : idea.niche;
-      return `[${i + 1}] (${sector} | ${score}) Buyer: ${idea.targetCustomer} | Pain: ${idea.problemSummary} | Pitch: ${idea.proposedMicroSaaS} | Price: ${idea.monetizationModel}`;
-    })
-    .join('\n')
-    .slice(0, 14000);
-
-  const existingLines = existingOneLiners
-    .slice(0, 25)
-    .map((o) => `- ${o.oneLiner}`)
-    .join('\n');
-
-  return [
-    `You are a practical Micro-SaaS advisor helping a solo indie developer.`,
-    `Review the generated ideas below and distill the 6 to 12 BEST, easiest-to-understand, solo-buildable SINGLE-LINE SaaS ideas.`,
-    focus?.trim()
-      ? `Focus Filter / Research Angle: "${focus.trim()}". Prioritize ideas matching this angle.`
-      : `Prioritize simple, everyday B2B/creator/small-business tools a solo developer can understand in 3 seconds and build in 2–6 weeks (skip obscure regulated/legal/medical/enterprise jargon).`,
-    ``,
-    `Rules:`,
-    `- Write in PLAIN, CLEAR English. NO obscure acronyms (no SOL, PACER, GDAP, FMCSA, ASC 606, COI—say "insurance certificate", "court deadline", etc.).`,
-    `- Each oneLiner MUST be 1 crisp, crystal-clear sentence (max ~140 chars): [Who it's for] + [What simple tool does] + [Why they pay].`,
-    `- Score honestly (reserve 9-10 for standout simple, high-demand ideas; score hard/obscure ideas lower).`,
-    `- Keep niche short (2-3 words) so the user can launch deeper live web research on it with 1 click.`,
-    existingLines
-      ? `\nExisting One-Liners (DO NOT repeat or rephrase these):\n${existingLines}`
-      : ``,
-    ``,
-    `Generated Vault Ideas (${ideas.length} total, showing top ${Math.min(75, ideas.length)}):`,
-    ideaLines,
-  ]
-    .filter((line) => line !== undefined)
-    .join('\n');
+/**
+ * Map raw verifier output to one verdict per idea index (null where missing).
+ */
+export function normalizeVerificationVerdicts(rawList, ideaCount) {
+  const verdicts = new Array(ideaCount).fill(null);
+  if (!Array.isArray(rawList)) return verdicts;
+  for (const v of rawList) {
+    const index = Number(v?.index);
+    if (!Number.isInteger(index) || index < 0 || index >= ideaCount) continue;
+    if (typeof v?.supported !== 'boolean') continue;
+    verdicts[index] = {
+      supported: v.supported,
+      confidence: clampScore(v.confidence, v.supported ? 6 : 3),
+      reason: String(v.reason || '').trim().slice(0, 300),
+    };
+  }
+  return verdicts;
 }
 
 export function normalizeOneLiners(rawList = [], existingOneLiners = []) {
@@ -240,3 +491,4 @@ export function normalizeOneLiners(rawList = [], existingOneLiners = []) {
 
   return normalized;
 }
+

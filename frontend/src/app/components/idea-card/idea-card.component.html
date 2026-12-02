@@ -12,6 +12,30 @@
     </span>
   </header>
 
+  @if (evidenceScore !== null || verificationLabel) {
+    <div class="trust-row">
+      @if (evidenceScore !== null) {
+        <span
+          class="trust-pill evidence"
+          [class.weak]="evidenceScore <= 3"
+          title="Measured from the cited posts: number of independent sources, platforms, upvotes/replies, and how recent they are."
+        >
+          Evidence {{ evidenceScore }}/10 · {{ idea.sourceUrls.length }} source{{ idea.sourceUrls.length === 1 ? '' : 's' }}
+        </span>
+      }
+      @if (verificationLabel) {
+        <span
+          class="trust-pill"
+          [class.verified]="idea.verification?.status === 'supported'"
+          [class.unchecked]="idea.verification?.status === 'unchecked'"
+          [title]="verificationTitle"
+        >
+          {{ verificationLabel }}
+        </span>
+      }
+    </div>
+  }
+
   <div class="card-body">
     <h3 class="problem-headline">{{ idea.problemSummary }}</h3>
     <p class="saas-pitch">{{ idea.proposedMicroSaaS }}</p>
@@ -66,6 +90,15 @@
                 <strong class="comp-name">{{ comp.name }}</strong>
               }
               <div class="comp-pills">
+                @if (comp.verification) {
+                  <span
+                    class="comp-pill verify"
+                    [class.unverified]="comp.verification === 'unverified'"
+                    title="How this product's existence was confirmed"
+                  >
+                    {{ competitorVerificationLabel(comp.verification) }}
+                  </span>
+                }
                 <span class="comp-pill price">{{ comp.pricing }}</span>
                 <span class="comp-pill rev">{{ comp.estimatedRevenue }}</span>
               </div>
@@ -157,7 +190,18 @@
               <div class="metric-head"><span>Solo Buildability</span><strong>{{ sc.soloBuildability }}/10</strong></div>
               <div class="metric-bar"><span [style.width.%]="sc.soloBuildability * 10"></span></div>
             </div>
+            @if (sc.evidenceScore) {
+              <div class="metric-item" title="Measured from cited posts, not judged by the AI">
+                <div class="metric-head"><span>Evidence Strength (measured)</span><strong>{{ sc.evidenceScore }}/10</strong></div>
+                <div class="metric-bar"><span [style.width.%]="sc.evidenceScore * 10"></span></div>
+              </div>
+            }
           </div>
+          @if (sc.modelScore && sc.evidenceScore) {
+            <p class="score-note">
+              Total {{ sc.totalScore }}/50 = 70% AI assessment ({{ sc.modelScore }}/50) + 30% measured evidence ({{ sc.evidenceScore }}/10).
+            </p>
+          }
         }
 
         @if ((idea.evidenceQuotes?.length ?? 0) > 0) {

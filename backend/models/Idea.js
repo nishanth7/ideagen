@@ -16,6 +16,26 @@ const similarProductSchema = new mongoose.Schema(
     weakness: { type: String, trim: true, default: '' },
     ourAdvantage: { type: String, trim: true, default: '' },
     url: { type: String, trim: true, default: '' },
+    // 'live-signal' = found in live search results, 'site-checked' = homepage responded,
+    // 'unverified' = from model memory only (shown with a warning in the UI)
+    verification: {
+      type: String,
+      enum: ['live-signal', 'site-checked', 'unverified'],
+      default: 'unverified',
+    },
+  },
+  { _id: false }
+);
+
+const verificationSchema = new mongoose.Schema(
+  {
+    status: {
+      type: String,
+      enum: ['supported', 'unsupported', 'unchecked'],
+      default: 'unchecked',
+    },
+    confidence: { type: Number, min: 1, max: 10, default: null },
+    reason: { type: String, trim: true, default: '' },
   },
   { _id: false }
 );
@@ -26,6 +46,11 @@ const validationScorecardSchema = new mongoose.Schema(
     workaroundProof: { type: Number, min: 1, max: 10 },
     competitorWeakness: { type: Number, min: 1, max: 10 },
     soloBuildability: { type: Number, min: 1, max: 10 },
+    // Sum of the five model-assessed scores (5-50)
+    modelScore: { type: Number, min: 5, max: 50 },
+    // Measured from cited snippets: sources, platforms, engagement, recency (1-10)
+    evidenceScore: { type: Number, min: 1, max: 10 },
+    // 70% modelScore + 30% evidenceScore, on a 50-point scale
     totalScore: { type: Number, min: 5, max: 50 },
   },
   { _id: false }
@@ -106,6 +131,20 @@ const ideaSchema = new mongoose.Schema({
     type: [String],
     default: [],
   },
+  latestEvidenceAt: {
+    type: Date,
+    default: null,
+  },
+  verification: {
+    type: verificationSchema,
+    default: () => ({ status: 'unchecked' }),
+  },
+  // Semantic embedding of problem + pitch for vault-wide dedupe (not sent to clients)
+  embedding: {
+    type: [Number],
+    default: undefined,
+    select: false,
+  },
   researchDepth: {
     type: String,
     enum: ['deep', 'standard'],
@@ -128,5 +167,6 @@ const ideaSchema = new mongoose.Schema({
 ideaSchema.index({ createdAt: -1 });
 ideaSchema.index({ willingnessToPayScore: -1, createdAt: -1 });
 ideaSchema.index({ niche: 1, isBookmarked: 1 });
+ideaSchema.index({ 'validationScorecard.totalScore': -1, willingnessToPayScore: -1, createdAt: -1 });
 
 export const Idea = mongoose.model('Idea', ideaSchema);

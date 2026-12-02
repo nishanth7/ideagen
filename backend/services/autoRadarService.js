@@ -4,9 +4,11 @@ import { Idea } from '../models/Idea.js';
 import { UsageStat } from '../models/UsageStat.js';
 import { fetchIndustryPainSignals } from './freeSearchService.js';
 import {
-  filterDuplicateIdeas,
-  filterSoloQualityIdeas,
-} from './ideaDedupeService.js';
+  combineUsage,
+  describeFilterStats,
+  finalizeExtractedIdeas,
+  loadRecentIdeasForDedupe,
+} from './ideaPipelineService.js';
 import { pickNextIndustryVertical } from './industryCatalog.js';
 import {
   saveSearchResults,
@@ -23,8 +25,14 @@ const VALID_DISCOVERY_MODES = new Set(['ai-dynamic', 'watchlist']);
 
 let scheduledTimer = null;
 let activeAbortController = null;
+let userStopped = false;
 let isRunningNow = false;
 let currentRunningNiche = null;
+
+function getMaxRunMs() {
+  const raw = Number(process.env.AUTO_RADAR_MAX_RUN_MS);
+  return Number.isFinite(raw) && raw > 0 ? raw : 15 * 60 * 1000;
+}
 
 async function getOrCreateConfig() {
   return AutoRadarConfig.findOneAndUpdate(
@@ -185,6 +193,12 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
       : null;
   activeAbortController = new AbortController();
   const signal = activeAbortController.signal;
+  // Watchdog: no single cycle may hold the "running" lock forever.
+  const watchdog = setTimeout(() => activeAbortController?.abort(), getMaxRunMs());
+  let timedOut = false;
+  signal.addEventListener('abort', () => {
+    timedOut = !userStopped;
+  }, { once: true });
 
   let tavilyCreditsSpent = 0;
   let targetNiche = null;
@@ -192,11 +206,7 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
   let nextIndex = config.nextNicheIndex;
 
   try {
-    const existingIdeas = await Idea.find()
-      .sort({ createdAt: -1 })
-      .limit(50)
-      .select('niche problemSummary proposedMicroSaaS targetCustomer sourceUrls willingnessToPayScore')
-      .lean();
+    const existingIdeas = await loadRecentIdeasForDedupe();
 
     const resolved = await resolveNextTargetNiche(config, existingIdeas, signal);
     targetNiche = resolved.targetNiche;
@@ -270,12 +280,19 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
       throw new Error('Auto-Radar scan cancelled.');
     }
 
-    const { qualityIdeas, filteredLowQuality } = filterSoloQualityIdeas(aiResult.ideas);
-    const { uniqueIdeas, skippedCount } = filterDuplicateIdeas(
-      qualityIdeas,
-      existingIdeas
-    );
-    const totalFiltered = skippedCount + filteredLowQuality;
+    const finalized = await finalizeExtractedIdeas({
+      ideas: aiResult.ideas,
+      existingIdeas,
+      rejectedNoEvidence: aiResult.rejectedNoEvidence || 0,
+      provider: aiResult.fallbackUsed ? 'antigravity-cli' : config.provider || 'auto',
+      signal,
+    });
+    const uniqueIdeas = finalized.ideas;
+    const s = finalized.stats;
+    const totalFiltered =
+      s.rejectedNoEvidence + s.rejectedLowQuality + s.duplicates + s.rejectedUnsupported;
+    const filterNote = describeFilterStats(s);
+    const aiUsage = combineUsage(aiResult.usage, finalized.usage);
 
     if (uniqueIdeas.length > 0) {
       await Idea.insertMany(uniqueIdeas);
@@ -283,7 +300,7 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
 
     await recordAutoUsage({
       tavilyCredits: tavilyCreditsSpent,
-      geminiUsage: aiResult.usage,
+      geminiUsage: aiUsage,
       completedScan: true,
     });
 
@@ -300,11 +317,11 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
       ? [targetIndustry, ...(latest.recentIndustries || []).filter((i) => i !== targetIndustry)].slice(0, 12)
       : latest.recentIndustries || [];
 
-    const skipSuffix = totalFiltered > 0 ? ` (filtered ${totalFiltered} low-signal/dup)` : '';
+    const skipSuffix = filterNote ? ` (filtered: ${filterNote})` : '';
     const statusText =
       uniqueIdeas.length > 0
         ? `Saved ${uniqueIdeas.length} solo-friendly ideas in ${targetIndustry}${skipSuffix}`
-        : `No high-signal solo ideas in "${targetNiche}" (filtered ${totalFiltered})`;
+        : `No evidence-backed solo ideas in "${targetNiche}"${skipSuffix}`;
 
     await AutoRadarConfig.updateOne(
       { key: 'global' },
@@ -327,7 +344,7 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
     );
 
     const totalTokens =
-      (resolved.suggestionUsage?.totalTokens || 0) + (aiResult.usage?.totalTokens || 0);
+      (resolved.suggestionUsage?.totalTokens || 0) + (aiUsage?.totalTokens || 0);
 
     await AutoRadarRunLog.create({
       industry: targetIndustry || '',
@@ -361,7 +378,11 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
         ? [targetIndustry, ...(latest.recentIndustries || []).filter((i) => i !== targetIndustry)].slice(0, 12)
         : latest.recentIndustries || [];
 
-    const isStopped = err?.name === 'AbortError' || err?.message === 'Auto-Radar scan cancelled.';
+    const isStopped =
+      !timedOut && (err?.name === 'AbortError' || err?.message === 'Auto-Radar scan cancelled.');
+    if (timedOut) {
+      err = new Error(`Auto-Radar cycle exceeded ${Math.round(getMaxRunMs() / 60000)} min and was stopped.`);
+    }
 
     await AutoRadarConfig.updateOne(
       { key: 'global' },
@@ -398,6 +419,8 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
       scheduleNextTick(latest.intervalMinutes);
     }
   } finally {
+    clearTimeout(watchdog);
+    userStopped = false;
     isRunningNow = false;
     currentRunningNiche = null;
     activeAbortController = null;
@@ -484,6 +507,7 @@ export async function updateAutoRadarConfig(updates = {}) {
   if (!nextEnabled) {
     clearScheduledTimer();
     if (activeAbortController) {
+      userStopped = true;
       activeAbortController.abort();
     }
     patch.nextRunAt = null;

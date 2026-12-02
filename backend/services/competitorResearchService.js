@@ -1,5 +1,78 @@
 import { searchCompetitorWebWithTavily } from './tavilyService.js';
-import { fetchJsonSafe, stripHtml } from './webFetchUtils.js';
+import { canonicalUrl } from './ideaNormalizer.js';
+import {
+  fetchJsonSafe,
+  hostnameOf,
+  stripHtml,
+  urlLooksAlive,
+  withStackExchangeKey,
+} from './webFetchUtils.js';
+
+// Hosts that list many different products: matching on host alone proves nothing.
+const AGGREGATOR_HOSTS = new Set([
+  'apps.apple.com',
+  'itunes.apple.com',
+  'wordpress.org',
+  'github.com',
+  'reddit.com',
+  'news.ycombinator.com',
+  'stackexchange.com',
+  'softwarerecs.stackexchange.com',
+  'webapps.stackexchange.com',
+  'stackoverflow.com',
+  'g2.com',
+  'capterra.com',
+  'producthunt.com',
+  'trustpilot.com',
+  'youtube.com',
+  'medium.com',
+]);
+
+function escapeRegex(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Tag each AI-proposed competitor with how it was verified, and drop the ones
+ * we cannot confirm at all (likely hallucinated):
+ *  - 'live-signal': its name or exact URL appears in the live competitor signals
+ *  - 'site-checked': its homepage URL responds
+ * @returns {Promise<{ products: Array, dropped: Array<string> }>}
+ */
+export async function verifyCompetitorProducts(products = [], competitorSnippets = [], { signal } = {}) {
+  const corpus = competitorSnippets
+    .map((s) => `${s.name || ''} ${s.summary || ''}`)
+    .join(' \n ')
+    .toLowerCase();
+  const snippetUrls = new Set(competitorSnippets.map((s) => canonicalUrl(s.url)).filter(Boolean));
+  const snippetHosts = new Set(
+    competitorSnippets.map((s) => hostnameOf(s.url)).filter((h) => h && !AGGREGATOR_HOSTS.has(h))
+  );
+
+  const results = await Promise.all(
+    products.map(async (product) => {
+      const name = String(product.name || '').trim();
+      const nameInSignals =
+        name.length >= 3 && new RegExp(`(^|[^a-z0-9])${escapeRegex(name.toLowerCase())}([^a-z0-9]|$)`).test(corpus);
+      const url = product.url || '';
+      const host = hostnameOf(url);
+      const urlInSignals =
+        Boolean(url) && (snippetUrls.has(canonicalUrl(url)) || (host && snippetHosts.has(host)));
+
+      if (nameInSignals || urlInSignals) {
+        return { ...product, verification: 'live-signal' };
+      }
+      if (url && (await urlLooksAlive(url, { signal }))) {
+        return { ...product, verification: 'site-checked' };
+      }
+      return null;
+    })
+  );
+
+  const verified = results.filter(Boolean);
+  const dropped = products.filter((_, i) => !results[i]).map((p) => p.name);
+  return { products: verified, dropped };
+}
 
 function buildSearchTermFromIdea(idea) {
   const raw = String(idea?.niche || '').trim();
@@ -122,11 +195,11 @@ async function searchStackExchangeCompetitors(query, signal) {
   const encoded = encodeURIComponent(query);
   const settled = await Promise.allSettled([
     fetchJsonSafe(
-      `https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=relevance&q=${encoded}&site=softwarerecs&pagesize=4&filter=withbody`,
+      withStackExchangeKey(`https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=relevance&q=${encoded}&site=softwarerecs&pagesize=4&filter=withbody`),
       { signal }
     ).then((d) => ({ label: 'SoftwareRecs SE', data: d })),
     fetchJsonSafe(
-      `https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=relevance&q=${encoded}&site=webapps&pagesize=4&filter=withbody`,
+      withStackExchangeKey(`https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=relevance&q=${encoded}&site=webapps&pagesize=4&filter=withbody`),
       { signal }
     ).then((d) => ({ label: 'WebApps SE', data: d })),
   ]);

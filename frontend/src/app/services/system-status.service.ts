@@ -22,18 +22,57 @@ export class SystemStatusService implements OnDestroy {
   readonly isPaused = signal(false);
 
   private eventSource: EventSource | null = null;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private connecting = false;
 
   connect(): void {
-    if (this.eventSource || this.isPaused()) return;
+    if (this.eventSource || this.connecting || this.isPaused()) return;
     if (typeof EventSource === 'undefined') {
       this.refreshOnce();
       return;
     }
 
     this.connectionState.set('connecting');
+    this.connecting = true;
+    void this.openStream().finally(() => {
+      this.connecting = false;
+    });
+  }
+
+  /**
+   * EventSource cannot send an Authorization header, so we exchange the long-lived
+   * login token for a short-lived, stream-only token and put that in the URL.
+   */
+  private async fetchStreamToken(): Promise<string | null> {
     const token = getStoredAuthToken();
-    const streamUrl = token
-      ? `${this.apiUrl}/stream?token=${encodeURIComponent(token)}`
+    if (!token) return null;
+    try {
+      const res = await fetch('/api/auth/stream-token', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return null;
+      const body = (await res.json()) as { token?: string | null };
+      return body?.token ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  private scheduleReconnect(delayMs = 5000): void {
+    if (this.reconnectTimer || this.isPaused()) return;
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      this.connect();
+    }, delayMs);
+  }
+
+  private async openStream(): Promise<void> {
+    const streamToken = await this.fetchStreamToken();
+    if (this.isPaused() || this.eventSource) return;
+
+    const streamUrl = streamToken
+      ? `${this.apiUrl}/stream?token=${encodeURIComponent(streamToken)}`
       : `${this.apiUrl}/stream`;
     const source = new EventSource(streamUrl);
     this.eventSource = source;
@@ -61,14 +100,23 @@ export class SystemStatusService implements OnDestroy {
     source.onerror = () => {
       this.ngZone.run(() => {
         if (this.isPaused()) return;
-        this.connectionState.set(
-          source.readyState === EventSource.CLOSED ? 'offline' : 'connecting'
-        );
+        const closed = source.readyState === EventSource.CLOSED;
+        this.connectionState.set(closed ? 'offline' : 'connecting');
+        if (closed) {
+          // Browser gave up (e.g. stream token expired after a server restart):
+          // reconnect with a fresh token.
+          if (this.eventSource === source) this.eventSource = null;
+          this.scheduleReconnect();
+        }
       });
     };
   }
 
   disconnect(): void {
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
     if (this.eventSource) {
       this.eventSource.close();
       this.eventSource = null;

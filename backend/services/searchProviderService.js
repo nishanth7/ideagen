@@ -1,6 +1,6 @@
 import { TavilyResult } from '../models/TavilyResult.js';
 import { searchPainPoints as searchWithTavily } from './tavilyService.js';
-import { searchPainPointsFree, selectBalancedSnippets } from './freeSearchService.js';
+import { searchPainPointsFree, selectBalancedSnippets, toSnippet } from './freeSearchService.js';
 import { inferPlatformFromUrl } from './webFetchUtils.js';
 
 export const VALID_SEARCH_ENGINES = new Set(['free', 'tavily', 'hybrid']);
@@ -83,7 +83,7 @@ export async function searchPainPointsWithEngine(niche, options = {}) {
 
   if (engine === 'tavily') {
     const res = await searchWithTavily(niche, options);
-    return { ...res, sourceEngine: 'tavily' };
+    return { ...res, snippets: res.snippets.map(toSnippet), sourceEngine: 'tavily' };
   }
 
   if (engine === 'hybrid') {
@@ -129,14 +129,18 @@ export async function searchPainPointsWithEngine(niche, options = {}) {
       deep ? 32 : 16
     );
 
+    const sourceStatus = [
+      ...(freeOutcome.status === 'fulfilled'
+        ? freeOutcome.value.sourceStatus || []
+        : [{ source: 'Free Web Radar', ok: false, count: 0, error: freeOutcome.reason?.message || 'failed' }]),
+      ...(tavilyOutcome.status === 'fulfilled'
+        ? tavilyOutcome.value.sourceStatus || []
+        : [{ source: 'Tavily Web Search', ok: false, count: 0, error: tavilyOutcome.reason?.message || 'failed' }]),
+    ];
+
     return {
-      snippets: selected.map(({ title, url, content, query, platform }) => ({
-        title,
-        url,
-        content,
-        query,
-        platform,
-      })),
+      snippets: selected.map(toSnippet),
+      sourceStatus,
       creditsUsed,
       queriesExecuted:
         (freeOutcome.status === 'fulfilled' ? freeOutcome.value.queriesExecuted : 0) +

@@ -16,8 +16,16 @@ import {
   getProviderCapabilities,
   researchCompetitorsWithProvider,
 } from '../services/aiProviderService.js';
-import { gatherLiveCompetitorSignals } from '../services/competitorResearchService.js';
-import { filterDuplicateIdeas } from '../services/ideaDedupeService.js';
+import {
+  gatherLiveCompetitorSignals,
+  verifyCompetitorProducts,
+} from '../services/competitorResearchService.js';
+import {
+  combineUsage,
+  describeFilterStats,
+  finalizeExtractedIdeas,
+  loadRecentIdeasForDedupe,
+} from '../services/ideaPipelineService.js';
 import {
   getAutoRadarHistory,
   getAutoRadarStatus,
@@ -89,6 +97,193 @@ function sendSse(res, event, data) {
   res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 }
 
+/** Never send stored embeddings to clients. */
+function toClientIdea(doc) {
+  const obj = typeof doc?.toObject === 'function' ? doc.toObject() : { ...doc };
+  delete obj.embedding;
+  return obj;
+}
+
+function parseScanRequest(body = {}) {
+  return {
+    niche: typeof body.niche === 'string' ? body.niche.trim().slice(0, 120) : '',
+    provider: typeof body.provider === 'string' ? body.provider.trim() : 'auto',
+    searchEngine:
+      typeof body.searchEngine === 'string'
+        ? body.searchEngine.trim()
+        : process.env.SEARCH_ENGINE || 'free',
+    researchDepth: body.researchDepth === 'standard' ? 'standard' : 'deep',
+  };
+}
+
+function searchEngineLabel(searchEngine, researchDepth) {
+  if (searchEngine === 'hybrid') return 'Hybrid Deep (Free Platforms + Tavily Web)';
+  if (searchEngine === 'tavily') return 'Tavily Deep Search';
+  return researchDepth === 'deep'
+    ? 'Free Web Deep Radar (6 platforms · 0 credits)'
+    : 'Free Web Radar (0 credits)';
+}
+
+/**
+ * Full scan: search → extract → quality gate → dedupe → verify → save.
+ * `emit(event, data)` receives progress; the returned object is the final payload.
+ * Usage is always recorded, including on failure/abort.
+ */
+async function runResearchScan({ niche, provider, searchEngine, researchDepth, signal, emit = () => {} }) {
+  let tavilyCreditsSpent = 0;
+  let aiUsage = null;
+  let completed = false;
+
+  try {
+    emit('progress', {
+      stage: 'preparing',
+      percent: 8,
+      message: `Preparing ${searchEngineLabel(searchEngine, researchDepth)} queries for "${niche}"...`,
+      tavilyCreditsUsed: 0,
+      snippetsFound: 0,
+    });
+
+    const searchResult = await searchPainPointsWithEngine(niche, {
+      searchEngine,
+      researchDepth,
+      signal,
+      onQueryComplete: ({ completed: done, total, query, creditsUsed, snippetsFound }) => {
+        tavilyCreditsSpent = creditsUsed;
+        emit('progress', {
+          stage: 'searching',
+          percent: 12 + Math.round((done / total) * 38),
+          message: `Stage ${done}/${total}: ${query} · ${snippetsFound} relevant signals so far...`,
+          tavilyCreditsUsed: creditsUsed,
+          snippetsFound,
+          queriesCompleted: done,
+          totalQueries: total,
+        });
+      },
+    });
+    tavilyCreditsSpent = searchResult.creditsUsed || 0;
+    const sourceStatus = searchResult.sourceStatus || [];
+    const failedSources = sourceStatus.filter((s) => !s.ok);
+
+    if (failedSources.length > 0) {
+      emit('progress', {
+        stage: 'searching',
+        percent: 50,
+        message: `Warning: ${failedSources.map((s) => s.source).join(', ')} unavailable — results may be thinner than usual.`,
+        tavilyCreditsUsed: tavilyCreditsSpent,
+        snippetsFound: searchResult.snippets.length,
+        sourceStatus,
+      });
+    }
+
+    if (searchResult.snippets.length === 0) {
+      const error = new Error(
+        `No relevant pain-point discussions were found for "${niche}". Try a broader or more common niche term.`
+      );
+      error.statusCode = 404;
+      error.sourceStatus = sourceStatus;
+      throw error;
+    }
+
+    const savedSearchResults = await saveSearchResults(
+      niche,
+      searchResult.snippets,
+      searchResult.sourceEngine || searchEngine
+    );
+    emit('tavily_results', { niche, results: savedSearchResults });
+
+    const caps = getProviderCapabilities();
+    const providerLabel =
+      provider === 'antigravity-cli' ||
+      (provider === 'auto' && !caps.gemini.available && caps.antigravityCli.available)
+        ? 'Antigravity CLI (agy)'
+        : `Gemini (${caps.gemini.model})`;
+
+    emit('progress', {
+      stage: 'analyzing',
+      percent: 58,
+      message: `Synthesizing ideas from ${searchResult.snippets.length} signals using ${providerLabel}...`,
+      tavilyCreditsUsed: tavilyCreditsSpent,
+      snippetsFound: searchResult.snippets.length,
+    });
+
+    const existingIdeas = await loadRecentIdeasForDedupe();
+
+    const aiResult = await extractIdeasWithProvider(niche, searchResult.snippets, {
+      provider,
+      researchDepth,
+      existingIdeas,
+      signal,
+      onFallback: () => {
+        emit('progress', {
+          stage: 'analyzing',
+          percent: 66,
+          message: 'Gemini API failed — switching to Antigravity CLI (agy) for synthesis...',
+          tavilyCreditsUsed: tavilyCreditsSpent,
+          snippetsFound: searchResult.snippets.length,
+        });
+      },
+    });
+    aiUsage = aiResult.usage;
+
+    const finalized = await finalizeExtractedIdeas({
+      ideas: aiResult.ideas,
+      existingIdeas,
+      rejectedNoEvidence: aiResult.rejectedNoEvidence || 0,
+      provider: aiResult.fallbackUsed ? 'antigravity-cli' : provider,
+      signal,
+      onStage: (stage, message) =>
+        emit('progress', {
+          stage: 'analyzing',
+          percent: stage === 'verifying' ? 80 : 74,
+          message,
+          tavilyCreditsUsed: tavilyCreditsSpent,
+          snippetsFound: searchResult.snippets.length,
+        }),
+    });
+    aiUsage = combineUsage(aiUsage, finalized.usage);
+
+    const filterNote = describeFilterStats(finalized.stats);
+    emit('progress', {
+      stage: 'saving',
+      percent: 90,
+      message: `Saving ${finalized.ideas.length} verified opportunities${filterNote ? ` (filtered: ${filterNote})` : ''}...`,
+      tavilyCreditsUsed: tavilyCreditsSpent,
+      snippetsFound: searchResult.snippets.length,
+      geminiUsage: aiUsage,
+    });
+
+    const savedIdeas = finalized.ideas.length > 0 ? await Idea.insertMany(finalized.ideas) : [];
+    completed = true;
+
+    await recordUsage({ tavilyCredits: tavilyCreditsSpent, geminiUsage: aiUsage, completedScan: true });
+    const usageSummary = await buildUsageSummary();
+
+    return {
+      niche,
+      snippetsAnalyzed: searchResult.snippets.length,
+      researchDepth,
+      platformsSearched: searchResult.platformsSearched || [],
+      platformCounts: searchResult.platformCounts || {},
+      sourceStatus,
+      ideas: savedIdeas.map(toClientIdea),
+      tavilyResults: savedSearchResults,
+      filterStats: finalized.stats,
+      warnings: [
+        ...failedSources.map((s) => `${s.source} failed: ${s.error}`),
+        ...finalized.stats.warnings,
+      ],
+      providerUsed: aiResult.usage?.provider,
+      fallbackUsed: Boolean(aiResult.fallbackUsed),
+      scanUsage: { tavilyCredits: tavilyCreditsSpent, gemini: aiUsage },
+      usageSummary,
+    };
+  } finally {
+    if (!completed && (tavilyCreditsSpent > 0 || aiUsage)) {
+      await recordUsage({ tavilyCredits: tavilyCreditsSpent, geminiUsage: aiUsage }).catch(() => {});
+    }
+  }
+}
+
 /**
  * GET /api/usage
  * Returns tracked Tavily credits, AI token usage, live Tavily account balance, and provider capabilities.
@@ -115,17 +310,9 @@ router.get('/providers', (_req, res) => {
  * Streams real-time scan progress via SSE and supports client-side abort/stop.
  */
 router.post('/research/stream', async (req, res) => {
-  const niche = typeof req.body?.niche === 'string' ? req.body.niche.trim() : '';
-  const requestedProvider =
-    typeof req.body?.provider === 'string' ? req.body.provider.trim() : 'auto';
-  const requestedSearchEngine =
-    typeof req.body?.searchEngine === 'string'
-      ? req.body.searchEngine.trim()
-      : process.env.SEARCH_ENGINE || 'free';
-  const researchDepth =
-    req.body?.researchDepth === 'standard' ? 'standard' : 'deep';
+  const scan = parseScanRequest(req.body);
 
-  if (!niche || niche.length < 2) {
+  if (!scan.niche || scan.niche.length < 2) {
     return res.status(400).json({
       error: 'Please provide a valid niche (at least 2 characters).',
     });
@@ -134,187 +321,40 @@ router.post('/research/stream', async (req, res) => {
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
   res.flushHeaders?.();
 
   const controller = new AbortController();
-  let streamClosed = false;
-
   res.on('close', () => {
-    if (!res.writableEnded) {
-      streamClosed = true;
-      controller.abort();
-    }
+    if (!res.writableEnded) controller.abort();
   });
 
-  let tavilyCreditsSpent = 0;
-  const searchEngineLabel =
-    requestedSearchEngine === 'hybrid'
-      ? 'Hybrid Deep (8 Platforms + Tavily Web)'
-      : requestedSearchEngine === 'tavily'
-        ? 'Tavily Deep Search'
-        : researchDepth === 'deep'
-          ? 'Free Web Deep Radar (7+ Platforms · 0 credits)'
-          : 'Free Web Radar (0 credits)';
+  // Keep proxies from closing the stream during long AI calls.
+  const heartbeat = setInterval(() => {
+    if (!res.writableEnded && !res.destroyed) res.write(': keep-alive\n\n');
+  }, 15000);
 
   try {
-    sendSse(res, 'progress', {
-      stage: 'preparing',
-      percent: 10,
-      message: `Preparing ${searchEngineLabel} queries for "${niche}"...`,
-      tavilyCreditsUsed: 0,
-      snippetsFound: 0,
-    });
-
-    const tavilyResult = await searchPainPointsWithEngine(niche, {
-      searchEngine: requestedSearchEngine,
-      researchDepth,
+    const payload = await runResearchScan({
+      ...scan,
       signal: controller.signal,
-      onQueryComplete: ({ completed, total, query, creditsUsed, snippetsFound }) => {
-        tavilyCreditsSpent = creditsUsed;
-        const percent = 15 + Math.round((completed / total) * 40);
-        sendSse(res, 'progress', {
-          stage: 'searching',
-          percent,
-          message: `Stage ${completed}/${total}: ${query} · ${snippetsFound} raw signals found...`,
-          tavilyCreditsUsed: creditsUsed,
-          snippetsFound,
-          queriesCompleted: completed,
-          totalQueries: total,
-        });
-      },
+      emit: (event, data) => sendSse(res, event, data),
     });
-
-    tavilyCreditsSpent = tavilyResult.creditsUsed;
-
-    if (controller.signal.aborted || streamClosed) {
-      await recordUsage({ tavilyCredits: tavilyCreditsSpent });
-      return;
+    if (!controller.signal.aborted) {
+      const { tavilyResults: _omit, ...completePayload } = payload;
+      sendSse(res, 'complete', completePayload);
     }
-
-    if (tavilyResult.snippets.length === 0) {
-      await recordUsage({ tavilyCredits: tavilyCreditsSpent });
-      sendSse(res, 'error', {
-        error: `No relevant pain-point discussions were found for "${niche}". Try broadening the niche term.`,
-      });
-      return res.end();
-    }
-
-    const savedTavilyResults = await saveSearchResults(
-      niche,
-      tavilyResult.snippets,
-      tavilyResult.sourceEngine || requestedSearchEngine
-    );
-    sendSse(res, 'tavily_results', {
-      niche,
-      results: savedTavilyResults,
-    });
-
-    const caps = getProviderCapabilities();
-    const initialProviderLabel =
-      requestedProvider === 'antigravity-cli' ||
-      (requestedProvider === 'auto' && !caps.gemini.available && caps.antigravityCli.available)
-        ? 'Antigravity CLI (agy)'
-        : `Gemini (${caps.gemini.model})`;
-
-    sendSse(res, 'progress', {
-      stage: 'analyzing',
-      percent: 65,
-      message: `Synthesizing Micro-SaaS ideas from ${tavilyResult.snippets.length} threads using ${initialProviderLabel}...`,
-      tavilyCreditsUsed: tavilyCreditsSpent,
-      snippetsFound: tavilyResult.snippets.length,
-    });
-
-    const existingIdeas = await Idea.find()
-      .sort({ createdAt: -1 })
-      .limit(40)
-      .select('niche problemSummary proposedMicroSaaS sourceUrls')
-      .lean();
-
-    const aiResult = await extractIdeasWithProvider(niche, tavilyResult.snippets, {
-      provider: requestedProvider,
-      researchDepth,
-      existingIdeas,
-      signal: controller.signal,
-      onFallback: () => {
-        sendSse(res, 'progress', {
-          stage: 'analyzing',
-          percent: 72,
-          message: `Gemini API failed — switching to Antigravity CLI (agy) for synthesis...`,
-          tavilyCreditsUsed: tavilyCreditsSpent,
-          snippetsFound: tavilyResult.snippets.length,
-        });
-      },
-    });
-
-    if (controller.signal.aborted || streamClosed) {
-      await recordUsage({
-        tavilyCredits: tavilyCreditsSpent,
-        geminiUsage: aiResult.usage,
-      });
-      return;
-    }
-
-    const { uniqueIdeas, skippedCount } = filterDuplicateIdeas(
-      aiResult.ideas,
-      existingIdeas
-    );
-
-    sendSse(res, 'progress', {
-      stage: 'saving',
-      percent: 88,
-      message: `Saving ${uniqueIdeas.length} unique opportunities to MongoDB${skippedCount ? ` (filtered ${skippedCount} duplicate)` : ''}...`,
-      tavilyCreditsUsed: tavilyCreditsSpent,
-      snippetsFound: tavilyResult.snippets.length,
-      geminiUsage: aiResult.usage,
-    });
-
-    const savedIdeas =
-      uniqueIdeas.length > 0 ? await Idea.insertMany(uniqueIdeas) : [];
-
-    await recordUsage({
-      tavilyCredits: tavilyCreditsSpent,
-      geminiUsage: aiResult.usage,
-      completedScan: true,
-    });
-
-    const usageSummary = await buildUsageSummary();
-
-    sendSse(res, 'complete', {
-      niche,
-      snippetsAnalyzed: tavilyResult.snippets.length,
-      researchDepth,
-      platformsSearched: tavilyResult.platformsSearched || [],
-      platformCounts: tavilyResult.platformCounts || {},
-      ideas: savedIdeas,
-      providerUsed: aiResult.usage.provider,
-      fallbackUsed: Boolean(aiResult.fallbackUsed),
-      scanUsage: {
-        tavilyCredits: tavilyCreditsSpent,
-        gemini: aiResult.usage,
-      },
-      usageSummary,
-    });
-
-    return res.end();
   } catch (err) {
-    if (tavilyCreditsSpent > 0) {
-      await recordUsage({ tavilyCredits: tavilyCreditsSpent }).catch(() => {});
+    if (err?.name !== 'AbortError' && !controller.signal.aborted) {
+      console.error('[PainPoint Radar Stream Error]', err?.message || err);
+      sendSse(res, 'error', {
+        error: err?.message || 'Market scan failed.',
+        sourceStatus: err?.sourceStatus,
+      });
     }
-
-    if (err?.name === 'AbortError' || controller.signal.aborted || streamClosed) {
-      if (!res.writableEnded) {
-        res.end();
-      }
-      return;
-    }
-
-    console.error('[PainPoint Radar Stream Error]', err?.message || err);
-    sendSse(res, 'error', {
-      error: err?.message || 'Market scan failed.',
-    });
-    if (!res.writableEnded) {
-      res.end();
-    }
+  } finally {
+    clearInterval(heartbeat);
+    if (!res.writableEnded) res.end();
   }
 });
 
@@ -323,80 +363,23 @@ router.post('/research/stream', async (req, res) => {
  * Non-streaming endpoint kept for direct API calls.
  */
 router.post('/research', async (req, res, next) => {
+  const scan = parseScanRequest(req.body);
+  if (!scan.niche || scan.niche.length < 2) {
+    return res.status(400).json({
+      error: 'Please provide a valid niche (at least 2 characters).',
+    });
+  }
+
+  const controller = new AbortController();
+  res.on('close', () => {
+    if (!res.writableEnded) controller.abort();
+  });
+
   try {
-    const niche = typeof req.body?.niche === 'string' ? req.body.niche.trim() : '';
-    const requestedProvider =
-      typeof req.body?.provider === 'string' ? req.body.provider.trim() : 'auto';
-    const requestedSearchEngine =
-      typeof req.body?.searchEngine === 'string'
-        ? req.body.searchEngine.trim()
-        : process.env.SEARCH_ENGINE || 'free';
-    const researchDepth =
-      req.body?.researchDepth === 'standard' ? 'standard' : 'deep';
-
-    if (!niche || niche.length < 2) {
-      return res.status(400).json({
-        error: 'Please provide a valid niche (at least 2 characters).',
-      });
-    }
-
-    const tavilyResult = await searchPainPointsWithEngine(niche, {
-      searchEngine: requestedSearchEngine,
-      researchDepth,
-    });
-    if (tavilyResult.snippets.length === 0) {
-      await recordUsage({ tavilyCredits: tavilyResult.creditsUsed });
-      return res.status(404).json({
-        error: `No relevant pain-point discussions were found for "${niche}". Try broadening the niche term.`,
-      });
-    }
-
-    const savedTavilyResults = await saveSearchResults(
-      niche,
-      tavilyResult.snippets,
-      tavilyResult.sourceEngine || requestedSearchEngine
-    );
-
-    const existingIdeas = await Idea.find()
-      .sort({ createdAt: -1 })
-      .limit(40)
-      .select('niche problemSummary proposedMicroSaaS sourceUrls')
-      .lean();
-
-    const aiResult = await extractIdeasWithProvider(niche, tavilyResult.snippets, {
-      provider: requestedProvider,
-      researchDepth,
-      existingIdeas,
-    });
-    const { uniqueIdeas } = filterDuplicateIdeas(aiResult.ideas, existingIdeas);
-    const savedIdeas =
-      uniqueIdeas.length > 0 ? await Idea.insertMany(uniqueIdeas) : [];
-
-    await recordUsage({
-      tavilyCredits: tavilyResult.creditsUsed,
-      geminiUsage: aiResult.usage,
-      completedScan: true,
-    });
-
-    const usageSummary = await buildUsageSummary();
-
-    return res.status(201).json({
-      niche,
-      snippetsAnalyzed: tavilyResult.snippets.length,
-      researchDepth,
-      platformsSearched: tavilyResult.platformsSearched || [],
-      platformCounts: tavilyResult.platformCounts || {},
-      ideas: savedIdeas,
-      tavilyResults: savedTavilyResults,
-      providerUsed: aiResult.usage.provider,
-      fallbackUsed: Boolean(aiResult.fallbackUsed),
-      scanUsage: {
-        tavilyCredits: tavilyResult.creditsUsed,
-        gemini: aiResult.usage,
-      },
-      usageSummary,
-    });
+    const payload = await runResearchScan({ ...scan, signal: controller.signal });
+    return res.status(201).json(payload);
   } catch (err) {
+    if (err?.name === 'AbortError') return undefined;
     return next(err);
   }
 });
@@ -546,23 +529,43 @@ router.post('/ideas/:id/competitors', async (req, res, next) => {
       req.body?.searchEngine === 'tavily' ||
       req.body?.searchEngine === 'hybrid';
 
+    const controller = new AbortController();
+    res.on('close', () => {
+      if (!res.writableEnded) controller.abort();
+    });
+    const signal = controller.signal;
+
     const { searchTerm, snippets, platformsSearched, tavilyCreditsUsed } =
-      await gatherLiveCompetitorSignals(idea.toObject(), { includeTavily });
+      await gatherLiveCompetitorSignals(idea.toObject(), { includeTavily, signal });
     const aiResult = await researchCompetitorsWithProvider({
       idea: idea.toObject(),
       competitorSnippets: snippets,
       provider: requestedProvider,
+      signal,
     });
 
-    idea.similarProducts = aiResult.similarProducts;
+    // Products named in the idea's own evidence also count as live signals.
+    const evidenceAsSignals = (idea.evidenceQuotes || []).map((q) => ({
+      source: 'Idea evidence',
+      name: '',
+      url: q.url,
+      summary: q.quote,
+    }));
+    const { products: verifiedProducts, dropped } = await verifyCompetitorProducts(
+      aiResult.similarProducts,
+      [...snippets, ...evidenceAsSignals],
+      { signal }
+    );
+
+    idea.similarProducts = verifiedProducts;
     if (aiResult.ourAdvantageSummary) {
       idea.ourAdvantageSummary = aiResult.ourAdvantageSummary;
     }
     if (aiResult.revenuePotential) {
       idea.revenuePotential = aiResult.revenuePotential;
     }
-    if (aiResult.similarProducts.length > 0 && (!idea.incumbentTools || idea.incumbentTools.length === 0)) {
-      idea.incumbentTools = aiResult.similarProducts.map((p) => p.name).slice(0, 4);
+    if (verifiedProducts.length > 0 && (!idea.incumbentTools || idea.incumbentTools.length === 0)) {
+      idea.incumbentTools = verifiedProducts.map((p) => p.name).slice(0, 4);
     }
     idea.competitorsResearchedAt = new Date();
     await idea.save();
@@ -574,9 +577,10 @@ router.post('/ideas/:id/competitors', async (req, res, next) => {
     const usageSummary = await buildUsageSummary();
 
     return res.json({
-      idea,
+      idea: toClientIdea(idea),
       searchTerm,
       liveSignalsCount: snippets.length,
+      unverifiedDropped: dropped,
       platformsSearched,
       providerUsed: aiResult.usage?.provider,
       fallbackUsed: Boolean(aiResult.fallbackUsed),
@@ -584,6 +588,7 @@ router.post('/ideas/:id/competitors', async (req, res, next) => {
       usageSummary,
     });
   } catch (err) {
+    if (err?.name === 'AbortError') return undefined;
     return next(err);
   }
 });

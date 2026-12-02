@@ -16,3 +16,6 @@ out-tsc/
 *.zip
 .DS_Store
 Thumbs.db
+
+# Eval harness output
+backend/eval/reports/

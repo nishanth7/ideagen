@@ -111,7 +111,14 @@ export function filterDuplicateIdeas(candidates, existingIdeas = []) {
  * Filter out low-buildability or weak-signal junk ideas in Auto-Radar mode
  * so only practical, solo-buildable ideas enter the vault.
  */
-export function filterSoloQualityIdeas(ideas = [], { minSoloBuildability = 5, minTotalScore = 28 } = {}) {
+export function filterSoloQualityIdeas(
+  ideas = [],
+  {
+    minSoloBuildability = Number(process.env.QUALITY_MIN_SOLO) || 5,
+    // Blended 50-pt total (70% model / 30% measured evidence)
+    minTotalScore = Number(process.env.QUALITY_MIN_TOTAL_SCORE) || 26,
+  } = {}
+) {
   const kept = [];
   let filteredLowQuality = 0;
 
@@ -129,4 +136,66 @@ export function filterSoloQualityIdeas(ideas = [], { minSoloBuildability = 5, mi
     qualityIdeas: kept,
     filteredLowQuality,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Semantic (embedding) dedupe helpers — pure functions, easy to unit test.
+// ---------------------------------------------------------------------------
+
+export function ideaEmbeddingText(idea) {
+  return `${idea?.targetCustomer || ''}. Problem: ${idea?.problemSummary || ''} Product: ${idea?.proposedMicroSaaS || ''}`.trim();
+}
+
+export function cosineSimilarity(a = [], b = []) {
+  if (!a.length || a.length !== b.length) return 0;
+  let dot = 0;
+  let na = 0;
+  let nb = 0;
+  for (let i = 0; i < a.length; i++) {
+    dot += a[i] * b[i];
+    na += a[i] * a[i];
+    nb += b[i] * b[i];
+  }
+  return na === 0 || nb === 0 ? 0 : dot / (Math.sqrt(na) * Math.sqrt(nb));
+}
+
+export function getSemanticDuplicateThreshold() {
+  const raw = Number(process.env.SEMANTIC_DUP_THRESHOLD);
+  return Number.isFinite(raw) && raw > 0 && raw < 1 ? raw : 0.88;
+}
+
+/**
+ * Given candidate vectors and existing vectors, return which candidates to keep.
+ * A candidate is a duplicate if it is too similar to any existing idea OR to a
+ * candidate already accepted in this batch.
+ * @returns {{ keepIndexes: number[], duplicateIndexes: number[], maxSimilarities: number[] }}
+ */
+export function selectSemanticallyUnique(candidateVectors = [], existingVectors = [], threshold = 0.88) {
+  const keepIndexes = [];
+  const duplicateIndexes = [];
+  const maxSimilarities = [];
+  const acceptedVectors = [];
+
+  candidateVectors.forEach((vec, index) => {
+    let maxSim = 0;
+    for (const other of existingVectors) {
+      maxSim = Math.max(maxSim, cosineSimilarity(vec, other));
+      if (maxSim >= threshold) break;
+    }
+    if (maxSim < threshold) {
+      for (const other of acceptedVectors) {
+        maxSim = Math.max(maxSim, cosineSimilarity(vec, other));
+        if (maxSim >= threshold) break;
+      }
+    }
+    maxSimilarities.push(maxSim);
+    if (!vec?.length || maxSim < threshold) {
+      keepIndexes.push(index);
+      if (vec?.length) acceptedVectors.push(vec);
+    } else {
+      duplicateIndexes.push(index);
+    }
+  });
+
+  return { keepIndexes, duplicateIndexes, maxSimilarities };
 }

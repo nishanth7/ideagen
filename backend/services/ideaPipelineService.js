@@ -1,0 +1,188 @@
+import { Idea } from '../models/Idea.js';
+import {
+  embedTexts,
+  embeddingsAvailable,
+  verifyIdeasWithProvider,
+} from './aiProviderService.js';
+import {
+  filterDuplicateIdeas,
+  filterSoloQualityIdeas,
+  getSemanticDuplicateThreshold,
+  ideaEmbeddingText,
+  selectSemanticallyUnique,
+} from './ideaDedupeService.js';
+
+const LEXICAL_POOL_SIZE = 300;
+const SEMANTIC_POOL_LIMIT = 5000;
+const BACKFILL_BATCH = 100;
+
+export function combineUsage(...usages) {
+  const list = usages.filter(Boolean);
+  if (list.length === 0) return null;
+  return list.reduce((acc, u) => ({
+    ...acc,
+    promptTokens: (acc.promptTokens || 0) + (u.promptTokens || 0),
+    outputTokens: (acc.outputTokens || 0) + (u.outputTokens || 0),
+    thoughtsTokens: (acc.thoughtsTokens || 0) + (u.thoughtsTokens || 0),
+    totalTokens: (acc.totalTokens || 0) + (u.totalTokens || 0),
+  }));
+}
+
+/**
+ * Ideas used for lexical dedupe + "don't repeat these" prompt context.
+ */
+export async function loadRecentIdeasForDedupe(limit = LEXICAL_POOL_SIZE) {
+  return Idea.find()
+    .sort({ createdAt: -1 })
+    .limit(limit)
+    .select('niche problemSummary proposedMicroSaaS targetCustomer sourceUrls willingnessToPayScore')
+    .lean();
+}
+
+/**
+ * Embed vault ideas that predate semantic dedupe so they are covered too.
+ */
+async function backfillMissingEmbeddings(signal) {
+  const missing = await Idea.find({ embedding: { $exists: false } })
+    .sort({ createdAt: -1 })
+    .limit(BACKFILL_BATCH)
+    .select('problemSummary proposedMicroSaaS targetCustomer')
+    .lean();
+  if (missing.length === 0) return 0;
+
+  const vectors = await embedTexts(missing.map(ideaEmbeddingText), { signal });
+  await Idea.bulkWrite(
+    missing.map((idea, i) => ({
+      updateOne: { filter: { _id: idea._id }, update: { $set: { embedding: vectors[i] } } },
+    }))
+  );
+  return missing.length;
+}
+
+/**
+ * Drop candidates that are semantically equivalent to anything in the vault.
+ * Attaches `embedding` to kept candidates so it is stored on insert.
+ */
+async function semanticDedupe(candidates, signal) {
+  if (candidates.length === 0 || !embeddingsAvailable()) {
+    return { ideas: candidates, duplicates: 0, applied: false };
+  }
+
+  await backfillMissingEmbeddings(signal);
+
+  const [candidateVectors, existing] = await Promise.all([
+    embedTexts(candidates.map(ideaEmbeddingText), { signal }),
+    Idea.find({ embedding: { $exists: true } })
+      .sort({ createdAt: -1 })
+      .limit(SEMANTIC_POOL_LIMIT)
+      .select('+embedding')
+      .lean(),
+  ]);
+
+  const { keepIndexes, duplicateIndexes } = selectSemanticallyUnique(
+    candidateVectors,
+    existing.map((e) => e.embedding).filter((v) => Array.isArray(v) && v.length > 0),
+    getSemanticDuplicateThreshold()
+  );
+
+  return {
+    ideas: keepIndexes.map((i) => ({ ...candidates[i], embedding: candidateVectors[i] })),
+    duplicates: duplicateIndexes.length,
+    applied: true,
+  };
+}
+
+/**
+ * Apply the evidence judge's verdicts. Unsupported ideas are dropped; if the
+ * judge itself fails, ideas are kept and marked "unchecked".
+ */
+export function applyVerificationVerdicts(ideas, verdicts) {
+  const kept = [];
+  let rejected = 0;
+  ideas.forEach((idea, i) => {
+    const v = verdicts?.[i];
+    if (!v) {
+      kept.push({ ...idea, verification: { status: 'unchecked', confidence: null, reason: '' } });
+      return;
+    }
+    if (!v.supported) {
+      rejected += 1;
+      return;
+    }
+    kept.push({
+      ...idea,
+      verification: { status: 'supported', confidence: v.confidence, reason: v.reason },
+    });
+  });
+  return { ideas: kept, rejected };
+}
+
+/**
+ * Post-extraction pipeline shared by manual scans and Auto-Radar:
+ * quality gate → lexical dedupe → semantic dedupe → evidence verification.
+ * @returns {Promise<{ ideas: Array, stats: object, usage: object|null }>}
+ */
+export async function finalizeExtractedIdeas({
+  ideas = [],
+  existingIdeas = [],
+  rejectedNoEvidence = 0,
+  provider = 'auto',
+  signal,
+  onStage,
+}) {
+  const stats = {
+    rejectedNoEvidence,
+    rejectedLowQuality: 0,
+    duplicates: 0,
+    rejectedUnsupported: 0,
+    semanticDedupe: false,
+    verification: 'skipped',
+    warnings: [],
+  };
+
+  const { qualityIdeas, filteredLowQuality } = filterSoloQualityIdeas(ideas);
+  stats.rejectedLowQuality = filteredLowQuality;
+
+  const { uniqueIdeas, skippedCount } = filterDuplicateIdeas(qualityIdeas, existingIdeas);
+  stats.duplicates += skippedCount;
+
+  let current = uniqueIdeas;
+  try {
+    onStage?.('dedupe', 'Checking vault for semantic duplicates...');
+    const semantic = await semanticDedupe(current, signal);
+    current = semantic.ideas;
+    stats.duplicates += semantic.duplicates;
+    stats.semanticDedupe = semantic.applied;
+  } catch (err) {
+    if (err?.name === 'AbortError' || signal?.aborted) throw err;
+    stats.warnings.push(`Semantic dedupe skipped: ${err?.message || 'embedding failed'}`);
+  }
+
+  let usage = null;
+  if (current.length > 0 && process.env.VERIFY_IDEAS !== 'false') {
+    try {
+      onStage?.('verifying', `Fact-checking ${current.length} idea(s) against their cited evidence...`);
+      const result = await verifyIdeasWithProvider({ ideas: current, provider, signal });
+      usage = result.usage;
+      const applied = applyVerificationVerdicts(current, result.verdicts);
+      current = applied.ideas;
+      stats.rejectedUnsupported = applied.rejected;
+      stats.verification = 'done';
+    } catch (err) {
+      if (err?.name === 'AbortError' || signal?.aborted) throw err;
+      stats.verification = 'failed';
+      stats.warnings.push(`Evidence check failed, ideas saved as unchecked: ${err?.message || 'error'}`);
+    }
+  }
+
+  return { ideas: current, stats, usage };
+}
+
+export function describeFilterStats(stats) {
+  const parts = [];
+  if (stats.rejectedNoEvidence) parts.push(`${stats.rejectedNoEvidence} without valid citations`);
+  if (stats.rejectedLowQuality) parts.push(`${stats.rejectedLowQuality} low-score`);
+  if (stats.duplicates) parts.push(`${stats.duplicates} duplicate`);
+  if (stats.rejectedUnsupported) parts.push(`${stats.rejectedUnsupported} not supported by evidence`);
+  return parts.join(', ');
+}

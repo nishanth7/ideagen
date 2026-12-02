@@ -53,9 +53,16 @@ export async function mineAppStoreLowStarReviews(niche, signal, { deep = true } 
         const combined = reviewTitle ? `${reviewTitle} — ${reviewBody}` : reviewBody;
         if (combined.length < 55) continue;
 
+        // Each review needs its own URL, otherwise URL-based dedupe keeps only one per app
+        // and the AI cannot cite individual complaints.
+        const reviewId = entry?.id?.label ? String(entry.id.label) : String(complaints.length + 1);
+        const updated = entry?.updated?.label ? new Date(entry.updated.label) : null;
+
         complaints.push({
           title: `[App Store ${rating}★ · ${appName}] ${reviewTitle || 'User complaint'}`,
-          url: appUrl,
+          url: `${appUrl}#review-${encodeURIComponent(reviewId)}`,
+          postedAt: updated && !Number.isNaN(updated.getTime()) ? updated.toISOString() : null,
+          engagement: { score: Number(entry?.['im:voteSum']?.label) || 0, comments: 0 },
           platform: 'App Store',
           content: `[Competitor App: ${appName} | Price: ${appPrice} | ${ratingCount.toLocaleString()} reviews] ${combined}`.slice(0, 950),
           query: `App Store 1–3★ Reviews: ${appName}`,
@@ -125,6 +132,7 @@ export async function mineWordPressPluginGaps(niche, signal, { deep = true } = {
       content: `${name} (${installs.toLocaleString()}+ active installs, ${(ratingPct / 20).toFixed(1)}/5★ across ${numRatings} reviews, ${supportThreads - resolvedThreads} unresolved support threads): ${desc}`.slice(0, 950),
       query: `WordPress Plugin Gaps: ${clean}`,
       painScore: ratingPct < 75 ? 7 : 5,
+      engagement: { score: numRatings, comments: supportThreads },
     });
   }
 
