@@ -31,6 +31,7 @@ export interface FilterStats {
   rejectedNoEvidence: number;
   rejectedLowQuality: number;
   duplicates: number;
+  similarToRejected?: number;
   rejectedUnsupported: number;
   semanticDedupe: boolean;
   verification: 'done' | 'failed' | 'skipped';

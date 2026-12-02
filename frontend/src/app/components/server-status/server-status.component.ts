@@ -24,6 +24,8 @@ export class ServerStatusComponent implements OnInit {
 
   @Input() mode: ServerStatusViewMode = 'panel';
   @Input() expanded = false;
+  /** Show the Hide button (off when the panel is the page content). */
+  @Input() collapsible = true;
   @Output() toggleExpand = new EventEmitter<void>();
 
   readonly metrics = this.systemStatus.metrics;

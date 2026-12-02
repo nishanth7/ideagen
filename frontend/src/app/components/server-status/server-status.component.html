@@ -85,14 +85,16 @@
         <button type="button" class="panel-action-btn" (click)="onRefreshNow()">
           Refresh
         </button>
-        <button
-          type="button"
-          class="panel-action-btn subtle"
-          (click)="toggleExpand.emit()"
-          aria-label="Collapse server telemetry"
-        >
-          Hide
-        </button>
+        @if (collapsible) {
+          <button
+            type="button"
+            class="panel-action-btn subtle"
+            (click)="toggleExpand.emit()"
+            aria-label="Collapse server telemetry"
+          >
+            Hide
+          </button>
+        }
       </div>
     </div>
 
