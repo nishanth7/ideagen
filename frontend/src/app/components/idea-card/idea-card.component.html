@@ -175,8 +175,17 @@
       </div>
     }
 
-  @if (idea.sourceUrls.length > 0) {
+  @if ((idea.sourcePlatforms?.length ?? 0) > 0 || idea.sourceUrls.length > 0) {
     <div class="sources-row" aria-label="Evidence sources">
+      @if ((idea.sourcePlatforms?.length ?? 0) > 0) {
+        <span class="depth-badge" [title]="'Analyzed ' + (idea.signalsAnalyzedCount || 0) + ' multi-platform signals'">
+          {{ idea.researchDepth === 'standard' ? 'Fast' : 'Deep' }}
+          @if (idea.signalsAnalyzedCount) {
+            · {{ idea.signalsAnalyzedCount }} signals
+          }
+          ({{ idea.sourcePlatforms!.join(' · ') }})
+        </span>
+      }
       @for (url of idea.sourceUrls; track url) {
         <a
           class="source-pill"

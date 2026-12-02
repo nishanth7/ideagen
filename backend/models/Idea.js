@@ -102,6 +102,19 @@ const ideaSchema = new mongoose.Schema({
     type: [String],
     default: [],
   },
+  sourcePlatforms: {
+    type: [String],
+    default: [],
+  },
+  researchDepth: {
+    type: String,
+    enum: ['deep', 'standard'],
+    default: 'deep',
+  },
+  signalsAnalyzedCount: {
+    type: Number,
+    default: 0,
+  },
   isBookmarked: {
     type: Boolean,
     default: false,

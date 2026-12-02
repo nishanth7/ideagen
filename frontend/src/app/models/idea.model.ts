@@ -37,12 +37,16 @@ export interface Idea {
   evidenceQuotes?: EvidenceQuote[];
   validationScorecard?: ValidationScorecard;
   sourceUrls: string[];
+  sourcePlatforms?: string[];
+  researchDepth?: ResearchDepthChoice;
+  signalsAnalyzedCount?: number;
   isBookmarked: boolean;
   createdAt: string;
 }
 
 export type AiProviderChoice = 'auto' | 'gemini' | 'antigravity-cli';
-export type SearchEngineChoice = 'free' | 'tavily';
+export type SearchEngineChoice = 'free' | 'tavily' | 'hybrid';
+export type ResearchDepthChoice = 'deep' | 'standard';
 export type DiscoveryModeChoice = 'ai-dynamic' | 'watchlist';
 
 export interface SearchEngineCapabilities {
@@ -52,6 +56,10 @@ export interface SearchEngineCapabilities {
     label: string;
   };
   tavily: {
+    available: boolean;
+    label: string;
+  };
+  hybrid?: {
     available: boolean;
     label: string;
   };
@@ -138,6 +146,9 @@ export interface TavilyResultsResponse {
 export interface ResearchResponse {
   niche: string;
   snippetsAnalyzed: number;
+  researchDepth?: ResearchDepthChoice;
+  platformsSearched?: string[];
+  platformCounts?: Record<string, number>;
   ideas: Idea[];
   tavilyResults?: TavilyResult[];
   providerUsed?: string;
@@ -250,6 +261,7 @@ export interface ResearchCompetitorsResponse {
   idea: Idea;
   searchTerm: string;
   liveSignalsCount: number;
+  platformsSearched?: string[];
   providerUsed?: string;
   fallbackUsed?: boolean;
   usage?: GeminiUsage;

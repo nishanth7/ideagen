@@ -1,36 +1,13 @@
-function stripHtml(input) {
-  return String(input || '')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#x27;|&#39;|&#x200B;/gi, "'")
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-async function fetchJsonSafe(url, signal) {
-  const response = await fetch(url, {
-    signal,
-    headers: {
-      'User-Agent': 'PainPointRadar/1.0 (personal market research app)',
-      Accept: 'application/json',
-    },
-  });
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status}`);
-  }
-  return response.json();
-}
+import { fetchJsonSafe, stripHtml } from './webFetchUtils.js';
 
 /**
  * Mine 1-star to 3-star complaints from Apple App Store software reviews for B2B/prosumer apps.
  * Zero API keys and zero external credits.
  * @param {string} niche
  * @param {AbortSignal} [signal]
+ * @param {{ deep?: boolean }} [options]
  */
-export async function mineAppStoreLowStarReviews(niche, signal) {
+export async function mineAppStoreLowStarReviews(niche, signal, { deep = true } = {}) {
   const clean = String(niche || '')
     .trim()
     .split(/\s+/)
@@ -38,24 +15,30 @@ export async function mineAppStoreLowStarReviews(niche, signal) {
     .join(' ');
   if (!clean) return [];
 
+  const searchLimit = deep ? 6 : 4;
   const searchData = await fetchJsonSafe(
-    `https://itunes.apple.com/search?term=${encodeURIComponent(clean)}&entity=software&limit=4`,
-    signal
+    `https://itunes.apple.com/search?term=${encodeURIComponent(clean)}&entity=software&limit=${searchLimit}`,
+    { signal }
   );
 
   const apps = Array.isArray(searchData?.results) ? searchData.results : [];
   if (apps.length === 0) return [];
 
+  const appsToInspect = deep ? 4 : 3;
+  const maxComplaintsPerApp = deep ? 3 : 2;
+
   const reviewResults = await Promise.allSettled(
-    apps.slice(0, 3).map(async (app) => {
+    apps.slice(0, appsToInspect).map(async (app) => {
       const appId = app.trackId;
       const appName = app.trackName || 'App';
+      const appPrice = app.formattedPrice || 'Free';
+      const ratingCount = Number(app.userRatingCount) || 0;
       const appUrl = app.trackViewUrl || `https://apps.apple.com/us/app/id${appId}`;
       if (!appId) return [];
 
       const feed = await fetchJsonSafe(
         `https://itunes.apple.com/us/rss/customerreviews/id=${appId}/sortBy=mostRecent/json`,
-        signal
+        { signal }
       );
 
       const entries = Array.isArray(feed?.feed?.entry) ? feed.feed.entry : [];
@@ -71,14 +54,15 @@ export async function mineAppStoreLowStarReviews(niche, signal) {
         if (combined.length < 55) continue;
 
         complaints.push({
-          title: `[${appName} · ${rating}★ App Store Review] ${reviewTitle || 'User complaint'}`,
+          title: `[App Store ${rating}★ · ${appName}] ${reviewTitle || 'User complaint'}`,
           url: appUrl,
-          content: `[Competitor App: ${appName}] ${combined}`.slice(0, 750),
+          platform: 'App Store',
+          content: `[Competitor App: ${appName} | Price: ${appPrice} | ${ratingCount.toLocaleString()} reviews] ${combined}`.slice(0, 950),
           query: `App Store 1–3★ Reviews: ${appName}`,
-          painScore: rating === 1 ? 7 : 5,
+          painScore: rating === 1 ? 8 : 6,
         });
 
-        if (complaints.length >= 2) break;
+        if (complaints.length >= maxComplaintsPerApp) break;
       }
 
       return complaints;
@@ -98,8 +82,9 @@ export async function mineAppStoreLowStarReviews(niche, signal) {
  * Mine WordPress.org Plugin Directory for high-install, low-rated or problem-prone SMB plugins.
  * @param {string} niche
  * @param {AbortSignal} [signal]
+ * @param {{ deep?: boolean }} [options]
  */
-export async function mineWordPressPluginGaps(niche, signal) {
+export async function mineWordPressPluginGaps(niche, signal, { deep = true } = {}) {
   const clean = String(niche || '')
     .trim()
     .split(/\s+/)
@@ -107,9 +92,10 @@ export async function mineWordPressPluginGaps(niche, signal) {
     .join(' ');
   if (!clean) return [];
 
+  const perPage = deep ? 8 : 5;
   const data = await fetchJsonSafe(
-    `https://api.wordpress.org/plugins/info/1.2/?action=query_plugins&request[search]=${encodeURIComponent(clean)}&request[per_page]=5`,
-    signal
+    `https://api.wordpress.org/plugins/info/1.2/?action=query_plugins&request[search]=${encodeURIComponent(clean)}&request[per_page]=${perPage}`,
+    { signal }
   );
 
   const plugins = Array.isArray(data?.plugins) ? data.plugins : [];
@@ -126,7 +112,7 @@ export async function mineWordPressPluginGaps(niche, signal) {
     const unresolvedRatio =
       supportThreads > 0 ? (supportThreads - resolvedThreads) / supportThreads : 0;
 
-    if (ratingPct >= 86 && unresolvedRatio < 0.5) continue;
+    if (ratingPct >= 88 && unresolvedRatio < 0.45) continue;
 
     const name = stripHtml(plugin.name || plugin.slug || 'WordPress Plugin');
     const desc = stripHtml(plugin.short_description || '');
@@ -135,26 +121,27 @@ export async function mineWordPressPluginGaps(niche, signal) {
     items.push({
       title: `[WordPress Gap · ${(ratingPct / 20).toFixed(1)}★, ${installs.toLocaleString()}+ installs] ${name}`,
       url,
-      content: `${name} (${installs.toLocaleString()}+ active installs, ${(ratingPct / 20).toFixed(1)}/5★ across ${numRatings} reviews, ${supportThreads - resolvedThreads} unresolved support threads): ${desc}`.slice(0, 750),
+      platform: 'WordPress',
+      content: `${name} (${installs.toLocaleString()}+ active installs, ${(ratingPct / 20).toFixed(1)}/5★ across ${numRatings} reviews, ${supportThreads - resolvedThreads} unresolved support threads): ${desc}`.slice(0, 950),
       query: `WordPress Plugin Gaps: ${clean}`,
-      painScore: ratingPct < 75 ? 6 : 4,
+      painScore: ratingPct < 75 ? 7 : 5,
     });
   }
 
-  return items.slice(0, 3);
+  return items.slice(0, deep ? 5 : 3);
 }
 
 /**
  * Combined zero-credit review & software-gap miner.
  */
-export async function mineSoftwareReviewGaps(niche, signal) {
+export async function mineSoftwareReviewGaps(niche, signal, options = {}) {
   const [appStore, wpPlugins] = await Promise.allSettled([
-    mineAppStoreLowStarReviews(niche, signal),
-    mineWordPressPluginGaps(niche, signal),
+    mineAppStoreLowStarReviews(niche, signal, options),
+    mineWordPressPluginGaps(niche, signal, options),
   ]);
 
-  const items = [];
-  if (appStore.status === 'fulfilled') items.push(...appStore.value);
-  if (wpPlugins.status === 'fulfilled') items.push(...wpPlugins.value);
-  return items;
+  const results = [];
+  if (appStore.status === 'fulfilled') results.push(...appStore.value);
+  if (wpPlugins.status === 'fulfilled') results.push(...wpPlugins.value);
+  return results;
 }

@@ -303,16 +303,17 @@ async function runAgyPrompt({ promptInstruction, schemaPath, signal }) {
  * @param {{ signal?: AbortSignal }} [options]
  */
 export async function extractIdeasWithAntigravityCli(niche, snippets, options = {}) {
-  const { signal, existingIdeas = [], industry = '' } = options;
+  const { signal, existingIdeas = [], industry = '', researchDepth = 'deep' } = options;
 
+  const maxSnippets = researchDepth === 'standard' ? 14 : 26;
   const formattedSnippets = snippets
-    .slice(0, 15)
+    .slice(0, maxSnippets)
     .map(
       (s, index) =>
-        `[${index + 1}] Title: ${s.title}\nURL: ${s.url}\nSnippet: ${String(s.content || '').slice(0, 500)}`
+        `[${index + 1}] [${s.platform || 'Web'}] Title: ${s.title}\nURL: ${s.url}\nSnippet: ${String(s.content || '').slice(0, 850)}`
     )
     .join('\n\n')
-    .slice(0, 14000);
+    .slice(0, 24000);
 
   const existingNote = existingIdeas.length
     ? [
@@ -348,7 +349,7 @@ export async function extractIdeasWithAntigravityCli(niche, snippets, options = 
   }
 
   return {
-    ideas: normalizeExtractedIdeas(rawIdeas, niche, snippets, industry),
+    ideas: normalizeExtractedIdeas(rawIdeas, niche, snippets, industry, { researchDepth }),
     usage,
   };
 }

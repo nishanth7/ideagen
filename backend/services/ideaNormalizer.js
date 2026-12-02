@@ -1,3 +1,5 @@
+import { inferPlatformFromUrl } from './webFetchUtils.js';
+
 function clampScore(value, fallback = 6) {
   const num = Number(value);
   return Number.isFinite(num) ? Math.min(10, Math.max(1, Math.round(num))) : fallback;
@@ -77,7 +79,8 @@ export function buildCompetitorResearchPrompt({ idea, competitorSnippets = [] })
  * Normalize AI-extracted Micro-SaaS ideas, attach verbatim evidence quotes from snippets,
  * and compute the 50-point behavioral validation scorecard.
  */
-export function normalizeExtractedIdeas(rawIdeas, niche, snippets, industry = '') {
+export function normalizeExtractedIdeas(rawIdeas, niche, snippets, industry = '', options = {}) {
+  const { researchDepth = 'deep' } = options;
   const snippetByUrl = new Map();
   for (const s of snippets) {
     if (s?.url && !snippetByUrl.has(s.url)) {
@@ -100,9 +103,18 @@ export function normalizeExtractedIdeas(rawIdeas, niche, snippets, industry = ''
         const s = snippetByUrl.get(url);
         if (!s) return null;
         const text = String(s.content || s.title || '').trim();
-        return text ? { url, quote: text.slice(0, 280) } : null;
+        return text ? { url, quote: text.slice(0, 380) } : null;
       })
       .filter(Boolean);
+
+    const sourcePlatforms = [
+      ...new Set(
+        sourceUrls.map((url) => {
+          const s = snippetByUrl.get(url);
+          return s?.platform || inferPlatformFromUrl(url, s?.query);
+        })
+      ),
+    ];
 
     const incumbentTools = Array.isArray(item.incumbentTools)
       ? [...new Set(item.incumbentTools.map((t) => String(t || '').trim()).filter(Boolean))].slice(0, 4)
@@ -148,6 +160,9 @@ export function normalizeExtractedIdeas(rawIdeas, niche, snippets, industry = ''
         totalScore,
       },
       sourceUrls,
+      sourcePlatforms,
+      researchDepth,
+      signalsAnalyzedCount: snippets.length,
       isBookmarked: false,
     };
   });

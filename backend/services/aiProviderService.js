@@ -47,27 +47,27 @@ export function getProviderCapabilities() {
  * @param {{ provider?: string, signal?: AbortSignal, onFallback?: (reason: string) => void }} [options]
  */
 export async function extractIdeasWithProvider(niche, snippets, options = {}) {
-  const { signal, onFallback, existingIdeas = [], industry = '' } = options;
+  const {
+    signal,
+    onFallback,
+    existingIdeas = [],
+    industry = '',
+    researchDepth = 'deep',
+  } = options;
   const requested = (options.provider || process.env.AI_PROVIDER || 'auto')
     .trim()
     .toLowerCase();
   const provider = VALID_PROVIDERS.has(requested) ? requested : 'auto';
 
+  const extractOpts = { signal, existingIdeas, industry, researchDepth };
+
   if (provider === 'gemini') {
-    const result = await extractMicroSaaSIdeas(niche, snippets, {
-      signal,
-      existingIdeas,
-      industry,
-    });
+    const result = await extractMicroSaaSIdeas(niche, snippets, extractOpts);
     return { ...result, fallbackUsed: false };
   }
 
   if (provider === 'antigravity-cli') {
-    const result = await extractIdeasWithAntigravityCli(niche, snippets, {
-      signal,
-      existingIdeas,
-      industry,
-    });
+    const result = await extractIdeasWithAntigravityCli(niche, snippets, extractOpts);
     return { ...result, fallbackUsed: false };
   }
 
@@ -75,20 +75,12 @@ export async function extractIdeasWithProvider(niche, snippets, options = {}) {
   const caps = getProviderCapabilities();
 
   if (!caps.gemini.available && caps.antigravityCli.available) {
-    const result = await extractIdeasWithAntigravityCli(niche, snippets, {
-      signal,
-      existingIdeas,
-      industry,
-    });
+    const result = await extractIdeasWithAntigravityCli(niche, snippets, extractOpts);
     return { ...result, fallbackUsed: false };
   }
 
   try {
-    const result = await extractMicroSaaSIdeas(niche, snippets, {
-      signal,
-      existingIdeas,
-      industry,
-    });
+    const result = await extractMicroSaaSIdeas(niche, snippets, extractOpts);
     return { ...result, fallbackUsed: false };
   } catch (geminiErr) {
     if (geminiErr?.name === 'AbortError' || signal?.aborted) {
@@ -103,11 +95,7 @@ export async function extractIdeasWithProvider(niche, snippets, options = {}) {
       onFallback(geminiErr?.message || 'Gemini API failed');
     }
 
-    const result = await extractIdeasWithAntigravityCli(niche, snippets, {
-      signal,
-      existingIdeas,
-      industry,
-    });
+    const result = await extractIdeasWithAntigravityCli(niche, snippets, extractOpts);
     return {
       ...result,
       fallbackUsed: true,

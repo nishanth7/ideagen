@@ -117,7 +117,7 @@ function createAbortError() {
  * @param {{ signal?: AbortSignal }} [options]
  */
 export async function extractMicroSaaSIdeas(niche, snippets, options = {}) {
-  const { signal, existingIdeas = [], industry = '' } = options;
+  const { signal, existingIdeas = [], industry = '', researchDepth = 'deep' } = options;
 
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || apiKey === 'your_gemini_api_key_here') {
@@ -132,11 +132,12 @@ export async function extractMicroSaaSIdeas(niche, snippets, options = {}) {
 
   const ai = new GoogleGenAI({ apiKey });
 
+  const maxSnippetsForPrompt = researchDepth === 'standard' ? 14 : 28;
   const formattedSnippets = snippets
-    .slice(0, 15)
+    .slice(0, maxSnippetsForPrompt)
     .map(
       (s, index) =>
-        `[${index + 1}] Title: ${s.title}\nURL: ${s.url}\nSnippet: ${s.content}`
+        `[${index + 1}] [${s.platform || 'Web'}] Title: ${s.title}\nURL: ${s.url}\nSnippet: ${s.content}`
     )
     .join('\n\n');
 
@@ -206,7 +207,7 @@ export async function extractMicroSaaSIdeas(niche, snippets, options = {}) {
     throw error;
   }
 
-  const ideas = normalizeExtractedIdeas(parsed, niche, snippets, industry);
+  const ideas = normalizeExtractedIdeas(parsed, niche, snippets, industry, { researchDepth });
 
   const meta = response.usageMetadata || {};
   const promptTokens = Number(meta.promptTokenCount) || 0;

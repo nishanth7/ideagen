@@ -12,6 +12,7 @@ import {
   DiscoveryModeChoice,
   Idea,
   OneLinerIdea,
+  ResearchDepthChoice,
   ScanProgressEvent,
   ScanUsage,
   SearchEngineChoice,
@@ -85,6 +86,7 @@ export class AppComponent implements OnInit, OnDestroy {
   readonly usageSummary = signal<UsageSummary | null>(null);
   readonly selectedProvider = signal<AiProviderChoice>('auto');
   readonly selectedSearchEngine = signal<SearchEngineChoice>('free');
+  readonly selectedDepth = signal<ResearchDepthChoice>('deep');
   readonly autoRadar = signal<AutoRadarStatus | null>(null);
   readonly isTogglingAuto = signal(false);
   readonly newWatchlistNiche = signal('');
@@ -109,8 +111,14 @@ export class AppComponent implements OnInit, OnDestroy {
   private vaultSearchDebounce: ReturnType<typeof setTimeout> | null = null;
 
   readonly searchEngineOptions: Array<{ id: SearchEngineChoice; label: string }> = [
-    { id: 'free', label: 'Free Web (0 credits)' },
-    { id: 'tavily', label: 'Tavily API' },
+    { id: 'free', label: 'Free Web (8 Platforms · 0 cr)' },
+    { id: 'tavily', label: 'Tavily Web + G2' },
+    { id: 'hybrid', label: 'Hybrid Deep (All + Tavily)' },
+  ];
+
+  readonly researchDepthOptions: Array<{ id: ResearchDepthChoice; label: string }> = [
+    { id: 'deep', label: 'Deep (Multi-Platform + Replies)' },
+    { id: 'standard', label: 'Fast' },
   ];
 
   readonly providerOptions: Array<{ id: AiProviderChoice; label: string }> = [
@@ -387,6 +395,10 @@ export class AppComponent implements OnInit, OnDestroy {
           next: (status) => this.applyAutoRadarStatus(status),
         });
     }
+  }
+
+  onSelectDepth(depth: ResearchDepthChoice): void {
+    this.selectedDepth.set(depth);
   }
 
   loadTavilyResults(): void {
@@ -822,7 +834,7 @@ export class AppComponent implements OnInit, OnDestroy {
     this.errorMessage.set(null);
 
     this.ideaService
-      .researchIdeaCompetitors(id, this.selectedProvider())
+      .researchIdeaCompetitors(id, this.selectedProvider(), this.selectedSearchEngine())
       .subscribe({
         next: (res) => {
           this.ideas.update((current) =>
@@ -832,8 +844,11 @@ export class AppComponent implements OnInit, OnDestroy {
             this.usageSummary.set(res.usageSummary);
           }
           const count = res.idea.similarProducts?.length ?? 0;
+          const platText = res.platformsSearched?.length
+            ? ` across ${res.platformsSearched.length} platforms (${res.platformsSearched.slice(0, 4).join(', ')})`
+            : '';
           this.statusMessage.set(
-            `Competitor research complete: found ${count} similar product${count === 1 ? '' : 's'} across ${res.liveSignalsCount} live signals.`
+            `Competitor research complete: found ${count} similar product${count === 1 ? '' : 's'} from ${res.liveSignalsCount} live signals${platText}.`
           );
           this.expandedTableIdeaId.set(res.idea._id);
           this.researchingIds.update((prev) => {
@@ -940,8 +955,11 @@ export class AppComponent implements OnInit, OnDestroy {
             : res.providerUsed === 'antigravity-cli'
               ? ' via Antigravity CLI'
               : '';
+          const platNote = res.platformsSearched?.length
+            ? ` across ${res.platformsSearched.length} platforms (${res.platformsSearched.slice(0, 5).join(', ')})`
+            : '';
           this.statusMessage.set(
-            `Found ${res.ideas.length} unique Micro-SaaS opportunities from ${res.snippetsAnalyzed} live threads for "${res.niche}"${viaNote}.`
+            `Found ${res.ideas.length} unique Micro-SaaS opportunities from ${res.snippetsAnalyzed} live signals${platNote} for "${res.niche}"${viaNote}.`
           );
         },
         onError: (message) => {
@@ -960,7 +978,8 @@ export class AppComponent implements OnInit, OnDestroy {
         },
       },
       this.selectedProvider(),
-      this.selectedSearchEngine()
+      this.selectedSearchEngine(),
+      this.selectedDepth()
     );
   }
 

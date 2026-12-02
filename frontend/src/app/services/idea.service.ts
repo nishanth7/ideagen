@@ -14,6 +14,7 @@ import {
   OneLinerIdea,
   OneLinersResponse,
   ResearchCompetitorsResponse,
+  ResearchDepthChoice,
   ResearchResponse,
   ScanProgressEvent,
   SearchEngineChoice,
@@ -168,12 +169,14 @@ export class IdeaService {
   researchNiche(
     niche: string,
     provider: AiProviderChoice = 'auto',
-    searchEngine: SearchEngineChoice = 'free'
+    searchEngine: SearchEngineChoice = 'free',
+    researchDepth: ResearchDepthChoice = 'deep'
   ): Observable<ResearchResponse> {
     return this.http.post<ResearchResponse>(`${this.apiUrl}/research`, {
       niche: niche.trim(),
       provider,
       searchEngine,
+      researchDepth,
     });
   }
 
@@ -184,7 +187,8 @@ export class IdeaService {
     niche: string,
     callbacks: StreamResearchCallbacks,
     provider: AiProviderChoice = 'auto',
-    searchEngine: SearchEngineChoice = 'free'
+    searchEngine: SearchEngineChoice = 'free',
+    researchDepth: ResearchDepthChoice = 'deep'
   ): () => void {
     const controller = new AbortController();
     let aborted = false;
@@ -203,7 +207,7 @@ export class IdeaService {
         const response = await fetch(`${this.apiUrl}/research/stream`, {
           method: 'POST',
           headers,
-          body: JSON.stringify({ niche: niche.trim(), provider, searchEngine }),
+          body: JSON.stringify({ niche: niche.trim(), provider, searchEngine, researchDepth }),
           signal: controller.signal,
         });
 
@@ -293,11 +297,12 @@ export class IdeaService {
 
   researchIdeaCompetitors(
     id: string,
-    provider: AiProviderChoice = 'auto'
+    provider: AiProviderChoice = 'auto',
+    searchEngine: SearchEngineChoice = 'free'
   ): Observable<ResearchCompetitorsResponse> {
     return this.http.post<ResearchCompetitorsResponse>(
       `${this.apiUrl}/ideas/${id}/competitors`,
-      { provider }
+      { provider, searchEngine }
     );
   }
 

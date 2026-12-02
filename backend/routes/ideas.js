@@ -122,6 +122,8 @@ router.post('/research/stream', async (req, res) => {
     typeof req.body?.searchEngine === 'string'
       ? req.body.searchEngine.trim()
       : process.env.SEARCH_ENGINE || 'free';
+  const researchDepth =
+    req.body?.researchDepth === 'standard' ? 'standard' : 'deep';
 
   if (!niche || niche.length < 2) {
     return res.status(400).json({
@@ -146,7 +148,13 @@ router.post('/research/stream', async (req, res) => {
 
   let tavilyCreditsSpent = 0;
   const searchEngineLabel =
-    requestedSearchEngine === 'tavily' ? 'Tavily' : 'Free Web Radar (0 credits)';
+    requestedSearchEngine === 'hybrid'
+      ? 'Hybrid Deep (8 Platforms + Tavily Web)'
+      : requestedSearchEngine === 'tavily'
+        ? 'Tavily Deep Search'
+        : researchDepth === 'deep'
+          ? 'Free Web Deep Radar (7+ Platforms · 0 credits)'
+          : 'Free Web Radar (0 credits)';
 
   try {
     sendSse(res, 'progress', {
@@ -159,14 +167,15 @@ router.post('/research/stream', async (req, res) => {
 
     const tavilyResult = await searchPainPointsWithEngine(niche, {
       searchEngine: requestedSearchEngine,
+      researchDepth,
       signal: controller.signal,
-      onQueryComplete: ({ completed, total, creditsUsed, snippetsFound }) => {
+      onQueryComplete: ({ completed, total, query, creditsUsed, snippetsFound }) => {
         tavilyCreditsSpent = creditsUsed;
         const percent = 15 + Math.round((completed / total) * 40);
         sendSse(res, 'progress', {
           stage: 'searching',
           percent,
-          message: `Searching ${searchEngineLabel} (${completed}/${total} sources complete · ${snippetsFound} discussions found)...`,
+          message: `Stage ${completed}/${total}: ${query} · ${snippetsFound} raw signals found...`,
           tavilyCreditsUsed: creditsUsed,
           snippetsFound,
           queriesCompleted: completed,
@@ -223,6 +232,7 @@ router.post('/research/stream', async (req, res) => {
 
     const aiResult = await extractIdeasWithProvider(niche, tavilyResult.snippets, {
       provider: requestedProvider,
+      researchDepth,
       existingIdeas,
       signal: controller.signal,
       onFallback: () => {
@@ -272,6 +282,9 @@ router.post('/research/stream', async (req, res) => {
     sendSse(res, 'complete', {
       niche,
       snippetsAnalyzed: tavilyResult.snippets.length,
+      researchDepth,
+      platformsSearched: tavilyResult.platformsSearched || [],
+      platformCounts: tavilyResult.platformCounts || {},
       ideas: savedIdeas,
       providerUsed: aiResult.usage.provider,
       fallbackUsed: Boolean(aiResult.fallbackUsed),
@@ -318,6 +331,8 @@ router.post('/research', async (req, res, next) => {
       typeof req.body?.searchEngine === 'string'
         ? req.body.searchEngine.trim()
         : process.env.SEARCH_ENGINE || 'free';
+    const researchDepth =
+      req.body?.researchDepth === 'standard' ? 'standard' : 'deep';
 
     if (!niche || niche.length < 2) {
       return res.status(400).json({
@@ -327,6 +342,7 @@ router.post('/research', async (req, res, next) => {
 
     const tavilyResult = await searchPainPointsWithEngine(niche, {
       searchEngine: requestedSearchEngine,
+      researchDepth,
     });
     if (tavilyResult.snippets.length === 0) {
       await recordUsage({ tavilyCredits: tavilyResult.creditsUsed });
@@ -349,6 +365,7 @@ router.post('/research', async (req, res, next) => {
 
     const aiResult = await extractIdeasWithProvider(niche, tavilyResult.snippets, {
       provider: requestedProvider,
+      researchDepth,
       existingIdeas,
     });
     const { uniqueIdeas } = filterDuplicateIdeas(aiResult.ideas, existingIdeas);
@@ -366,6 +383,9 @@ router.post('/research', async (req, res, next) => {
     return res.status(201).json({
       niche,
       snippetsAnalyzed: tavilyResult.snippets.length,
+      researchDepth,
+      platformsSearched: tavilyResult.platformsSearched || [],
+      platformCounts: tavilyResult.platformCounts || {},
       ideas: savedIdeas,
       tavilyResults: savedTavilyResults,
       providerUsed: aiResult.usage.provider,
@@ -521,8 +541,13 @@ router.post('/ideas/:id/competitors', async (req, res, next) => {
 
     const requestedProvider =
       typeof req.body?.provider === 'string' ? req.body.provider.trim() : 'auto';
+    const includeTavily =
+      req.body?.includeTavily === true ||
+      req.body?.searchEngine === 'tavily' ||
+      req.body?.searchEngine === 'hybrid';
 
-    const { searchTerm, snippets } = await gatherLiveCompetitorSignals(idea.toObject());
+    const { searchTerm, snippets, platformsSearched, tavilyCreditsUsed } =
+      await gatherLiveCompetitorSignals(idea.toObject(), { includeTavily });
     const aiResult = await researchCompetitorsWithProvider({
       idea: idea.toObject(),
       competitorSnippets: snippets,
@@ -542,13 +567,17 @@ router.post('/ideas/:id/competitors', async (req, res, next) => {
     idea.competitorsResearchedAt = new Date();
     await idea.save();
 
-    await recordUsage({ geminiUsage: aiResult.usage });
+    await recordUsage({
+      tavilyCredits: tavilyCreditsUsed || 0,
+      geminiUsage: aiResult.usage,
+    });
     const usageSummary = await buildUsageSummary();
 
     return res.json({
       idea,
       searchTerm,
       liveSignalsCount: snippets.length,
+      platformsSearched,
       providerUsed: aiResult.usage?.provider,
       fallbackUsed: Boolean(aiResult.fallbackUsed),
       usage: aiResult.usage,

@@ -28,7 +28,7 @@ const tavilyResultSchema = new mongoose.Schema({
   },
   sourceEngine: {
     type: String,
-    enum: ['free', 'tavily'],
+    enum: ['free', 'tavily', 'hybrid'],
     default: 'tavily',
   },
   createdAt: {

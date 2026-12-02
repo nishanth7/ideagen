@@ -448,7 +448,19 @@
 .sources-row {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
+}
+
+.depth-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: var(--radius-pill);
+  background-color: var(--accent-blue-soft);
+  color: var(--accent-blue);
+  font-size: 0.72rem;
+  font-weight: 700;
 }
 
 .source-pill {

@@ -94,7 +94,7 @@ function mergeUniqueSnippets(primarySnippets = [], fallbackSnippets = []) {
     merged.push(item);
   }
 
-  return merged.slice(0, 15);
+  return merged.slice(0, 30);
 }
 
 async function resolveNextTargetNiche(config, existingIdeas, signal) {
@@ -223,6 +223,7 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
     const activeSearchEngine = config.searchEngine || 'free';
     const searchResult = await searchPainPointsWithEngine(targetNiche, {
       searchEngine: activeSearchEngine,
+      researchDepth: 'deep',
       subreddits: resolved.subreddits,
       signal,
     });
@@ -256,6 +257,7 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
     const aiResult = await extractIdeasWithProvider(targetNiche, combinedSnippets, {
       provider: config.provider || 'auto',
       industry: targetIndustry || '',
+      researchDepth: 'deep',
       existingIdeas,
       signal,
     });

@@ -1,8 +1,9 @@
 import { TavilyResult } from '../models/TavilyResult.js';
 import { searchPainPoints as searchWithTavily } from './tavilyService.js';
-import { searchPainPointsFree } from './freeSearchService.js';
+import { searchPainPointsFree, selectBalancedSnippets } from './freeSearchService.js';
+import { inferPlatformFromUrl } from './webFetchUtils.js';
 
-export const VALID_SEARCH_ENGINES = new Set(['free', 'tavily']);
+export const VALID_SEARCH_ENGINES = new Set(['free', 'tavily', 'hybrid']);
 
 export async function saveSearchResults(niche, snippets, sourceEngine = 'free') {
   if (!Array.isArray(snippets) || snippets.length === 0) {
@@ -55,29 +56,96 @@ export function getSearchEngineCapabilities() {
     defaultSearchEngine,
     free: {
       available: true,
-      label: 'Free Web Radar (0 credits)',
+      label: 'Free Web Radar (7+ Platforms · 0 credits)',
     },
     tavily: {
       available: tavilyAvailable,
-      label: 'Tavily Search API',
+      label: 'Tavily Web + G2/Capterra',
+    },
+    hybrid: {
+      available: tavilyAvailable,
+      label: 'Hybrid Deep (All Platforms + Tavily)',
     },
   };
 }
 
 /**
- * Run pain-point search using either Free Web Radar (0 credits) or Tavily Search API.
+ * Run multi-platform pain-point search using Free Web Radar, Tavily API, or Hybrid Deep mode.
  * @param {string} niche
- * @param {{ searchEngine?: string, signal?: AbortSignal, onQueryComplete?: Function }} [options]
+ * @param {{ searchEngine?: string, researchDepth?: 'deep' | 'standard', signal?: AbortSignal, onQueryComplete?: Function }} [options]
  */
 export async function searchPainPointsWithEngine(niche, options = {}) {
   const requested = (options.searchEngine || process.env.SEARCH_ENGINE || 'free')
     .trim()
     .toLowerCase();
   const engine = VALID_SEARCH_ENGINES.has(requested) ? requested : 'free';
+  const deep = (options.researchDepth || 'deep') !== 'standard';
 
   if (engine === 'tavily') {
     const res = await searchWithTavily(niche, options);
     return { ...res, sourceEngine: 'tavily' };
+  }
+
+  if (engine === 'hybrid') {
+    const caps = getSearchEngineCapabilities();
+    if (!caps.tavily.available) {
+      return searchPainPointsFree(niche, options);
+    }
+
+    const [freeOutcome, tavilyOutcome] = await Promise.allSettled([
+      searchPainPointsFree(niche, options),
+      searchWithTavily(niche, { ...options, onQueryComplete: undefined }),
+    ]);
+
+    const freeSnippets =
+      freeOutcome.status === 'fulfilled' ? freeOutcome.value.snippets : [];
+    const tavilySnippets =
+      tavilyOutcome.status === 'fulfilled' ? tavilyOutcome.value.snippets : [];
+    const creditsUsed =
+      tavilyOutcome.status === 'fulfilled' ? tavilyOutcome.value.creditsUsed : 0;
+
+    if (freeSnippets.length === 0 && tavilySnippets.length === 0) {
+      throw new Error(
+        freeOutcome.reason?.message ||
+          tavilyOutcome.reason?.message ||
+          'Hybrid deep search returned no results.'
+      );
+    }
+
+    const merged = [];
+    const seenUrls = new Set();
+    for (const s of [...tavilySnippets, ...freeSnippets]) {
+      if (!s?.url || seenUrls.has(s.url)) continue;
+      seenUrls.add(s.url);
+      merged.push({
+        ...s,
+        platform: s.platform || inferPlatformFromUrl(s.url, s.query),
+        painScore: s.painScore ?? 6,
+      });
+    }
+
+    const { selected, platformsSearched, platformCounts } = selectBalancedSnippets(
+      merged,
+      deep ? 32 : 16
+    );
+
+    return {
+      snippets: selected.map(({ title, url, content, query, platform }) => ({
+        title,
+        url,
+        content,
+        query,
+        platform,
+      })),
+      creditsUsed,
+      queriesExecuted:
+        (freeOutcome.status === 'fulfilled' ? freeOutcome.value.queriesExecuted : 0) +
+        (tavilyOutcome.status === 'fulfilled' ? tavilyOutcome.value.queriesExecuted : 0),
+      sourceEngine: 'hybrid',
+      researchDepth: deep ? 'deep' : 'standard',
+      platformsSearched,
+      platformCounts,
+    };
   }
 
   return searchPainPointsFree(niche, options);
