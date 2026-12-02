@@ -11,6 +11,11 @@ import {
 } from './ideaPipelineService.js';
 import { pickNextIndustryVertical } from './industryCatalog.js';
 import {
+  buildPreferenceGuidance,
+  loadPreferenceProfile,
+  pickVerticalWithPreferences,
+} from './preferenceService.js';
+import {
   saveSearchResults,
   searchPainPointsWithEngine,
   VALID_SEARCH_ENGINES,
@@ -105,7 +110,7 @@ function mergeUniqueSnippets(primarySnippets = [], fallbackSnippets = []) {
   return merged.slice(0, 30);
 }
 
-async function resolveNextTargetNiche(config, existingIdeas, signal) {
+async function resolveNextTargetNiche(config, existingIdeas, signal, profile = null) {
   const mode = config.discoveryMode || 'ai-dynamic';
   const niches =
     Array.isArray(config.niches) && config.niches.length > 0
@@ -126,7 +131,9 @@ async function resolveNextTargetNiche(config, existingIdeas, signal) {
     };
   }
 
-  const vertical = pickNextIndustryVertical(config.recentIndustries || []);
+  const vertical = pickNextIndustryVertical(config.recentIndustries || [], (pool) =>
+    pickVerticalWithPreferences(pool, profile)
+  );
 
   await AutoRadarConfig.updateOne(
     { key: 'global' },
@@ -157,6 +164,7 @@ async function resolveNextTargetNiche(config, existingIdeas, signal) {
     excludedNiches,
     topIdeas: existingIdeas.slice(0, 8),
     trendingTitles: industrySignals.headlines,
+    preferenceGuidance: buildPreferenceGuidance(profile),
     signal,
   });
 
@@ -207,8 +215,9 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
 
   try {
     const existingIdeas = await loadRecentIdeasForDedupe();
+    const profile = await loadPreferenceProfile().catch(() => null);
 
-    const resolved = await resolveNextTargetNiche(config, existingIdeas, signal);
+    const resolved = await resolveNextTargetNiche(config, existingIdeas, signal, profile);
     targetNiche = resolved.targetNiche;
     targetIndustry = resolved.targetIndustry;
     nextIndex = resolved.nextIndex;
@@ -269,6 +278,7 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
       industry: targetIndustry || '',
       researchDepth: 'deep',
       existingIdeas,
+      preferenceGuidance: buildPreferenceGuidance(profile),
       signal,
     });
 
@@ -285,12 +295,13 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
       existingIdeas,
       rejectedNoEvidence: aiResult.rejectedNoEvidence || 0,
       provider: aiResult.fallbackUsed ? 'antigravity-cli' : config.provider || 'auto',
+      profile,
       signal,
     });
     const uniqueIdeas = finalized.ideas;
     const s = finalized.stats;
     const totalFiltered =
-      s.rejectedNoEvidence + s.rejectedLowQuality + s.duplicates + s.rejectedUnsupported;
+      s.rejectedNoEvidence + s.rejectedLowQuality + s.duplicates + s.similarToRejected + s.rejectedUnsupported;
     const filterNote = describeFilterStats(s);
     const aiUsage = combineUsage(aiResult.usage, finalized.usage);
 

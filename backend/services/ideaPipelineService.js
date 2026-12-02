@@ -11,6 +11,7 @@ import {
   ideaEmbeddingText,
   selectSemanticallyUnique,
 } from './ideaDedupeService.js';
+import { computePersonalFit, loadRejectedForDedupe } from './preferenceService.js';
 
 const LEXICAL_POOL_SIZE = 300;
 const SEMANTIC_POOL_LIMIT = 5000;
@@ -65,29 +66,41 @@ async function backfillMissingEmbeddings(signal) {
  */
 async function semanticDedupe(candidates, signal) {
   if (candidates.length === 0 || !embeddingsAvailable()) {
-    return { ideas: candidates, duplicates: 0, applied: false };
+    return { ideas: candidates, duplicates: 0, similarToRejected: 0, applied: false };
   }
 
   await backfillMissingEmbeddings(signal);
 
-  const [candidateVectors, existing] = await Promise.all([
+  const [candidateVectors, existing, rejected] = await Promise.all([
     embedTexts(candidates.map(ideaEmbeddingText), { signal }),
     Idea.find({ embedding: { $exists: true } })
       .sort({ createdAt: -1 })
       .limit(SEMANTIC_POOL_LIMIT)
       .select('+embedding')
       .lean(),
+    loadRejectedForDedupe({ withEmbeddings: true }),
   ]);
+  const vectorsOf = (docs) => docs.map((e) => e.embedding).filter((v) => Array.isArray(v) && v.length > 0);
+  const threshold = getSemanticDuplicateThreshold();
 
-  const { keepIndexes, duplicateIndexes } = selectSemanticallyUnique(
-    candidateVectors,
-    existing.map((e) => e.embedding).filter((v) => Array.isArray(v) && v.length > 0),
-    getSemanticDuplicateThreshold()
+  // 1) Anything close to an idea the user deleted is dropped.
+  const vsRejected = selectSemanticallyUnique(candidateVectors, vectorsOf(rejected), threshold);
+  const afterRejected = vsRejected.keepIndexes;
+
+  // 2) Then the usual vault-wide duplicate check.
+  const vsVault = selectSemanticallyUnique(
+    afterRejected.map((i) => candidateVectors[i]),
+    vectorsOf(existing),
+    threshold
   );
 
   return {
-    ideas: keepIndexes.map((i) => ({ ...candidates[i], embedding: candidateVectors[i] })),
-    duplicates: duplicateIndexes.length,
+    ideas: vsVault.keepIndexes.map((k) => {
+      const i = afterRejected[k];
+      return { ...candidates[i], embedding: candidateVectors[i] };
+    }),
+    duplicates: vsVault.duplicateIndexes.length,
+    similarToRejected: vsRejected.duplicateIndexes.length,
     applied: true,
   };
 }
@@ -127,6 +140,7 @@ export async function finalizeExtractedIdeas({
   existingIdeas = [],
   rejectedNoEvidence = 0,
   provider = 'auto',
+  profile = null,
   signal,
   onStage,
 }) {
@@ -134,16 +148,29 @@ export async function finalizeExtractedIdeas({
     rejectedNoEvidence,
     rejectedLowQuality: 0,
     duplicates: 0,
+    similarToRejected: 0,
     rejectedUnsupported: 0,
     semanticDedupe: false,
     verification: 'skipped',
     warnings: [],
   };
 
-  const { qualityIdeas, filteredLowQuality } = filterSoloQualityIdeas(ideas);
-  stats.rejectedLowQuality = filteredLowQuality;
+  // Quality gate, tightened automatically when the user keeps deleting ideas as
+  // "too complex" or "weak evidence".
+  const gate = {};
+  if (profile?.adapt?.minSolo) {
+    gate.minSoloBuildability = Math.max(Number(process.env.QUALITY_MIN_SOLO) || 5, profile.adapt.minSolo);
+  }
+  const { qualityIdeas, filteredLowQuality } = filterSoloQualityIdeas(ideas, gate);
+  const minEvidence = profile?.adapt?.minEvidence || 0;
+  const evidenceOk = qualityIdeas.filter((i) => (i.validationScorecard?.evidenceScore ?? 10) >= minEvidence);
+  stats.rejectedLowQuality = filteredLowQuality + (qualityIdeas.length - evidenceOk.length);
 
-  const { uniqueIdeas, skippedCount } = filterDuplicateIdeas(qualityIdeas, existingIdeas);
+  // Word-overlap check against recent vault ideas AND ideas the user deleted.
+  const rejectedTexts = await loadRejectedForDedupe().catch(() => []);
+  const vsRejected = filterDuplicateIdeas(evidenceOk, rejectedTexts);
+  stats.similarToRejected += vsRejected.skippedCount;
+  const { uniqueIdeas, skippedCount } = filterDuplicateIdeas(vsRejected.uniqueIdeas, existingIdeas);
   stats.duplicates += skippedCount;
 
   let current = uniqueIdeas;
@@ -152,6 +179,7 @@ export async function finalizeExtractedIdeas({
     const semantic = await semanticDedupe(current, signal);
     current = semantic.ideas;
     stats.duplicates += semantic.duplicates;
+    stats.similarToRejected += semantic.similarToRejected;
     stats.semanticDedupe = semantic.applied;
   } catch (err) {
     if (err?.name === 'AbortError' || signal?.aborted) throw err;
@@ -175,6 +203,14 @@ export async function finalizeExtractedIdeas({
     }
   }
 
+  // Personal fit for the ideas that survived (needs enough feedback to be non-null).
+  if (profile?.active) {
+    current = current.map((idea) => {
+      const { fit, reasons } = computePersonalFit(idea, idea.embedding, profile);
+      return { ...idea, personalFit: fit, personalFitReasons: reasons };
+    });
+  }
+
   return { ideas: current, stats, usage };
 }
 
@@ -183,6 +219,7 @@ export function describeFilterStats(stats) {
   if (stats.rejectedNoEvidence) parts.push(`${stats.rejectedNoEvidence} without valid citations`);
   if (stats.rejectedLowQuality) parts.push(`${stats.rejectedLowQuality} low-score`);
   if (stats.duplicates) parts.push(`${stats.duplicates} duplicate`);
+  if (stats.similarToRejected) parts.push(`${stats.similarToRejected} similar to ideas you deleted`);
   if (stats.rejectedUnsupported) parts.push(`${stats.rejectedUnsupported} not supported by evidence`);
   return parts.join(', ');
 }

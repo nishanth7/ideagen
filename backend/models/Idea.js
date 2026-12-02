@@ -135,6 +135,17 @@ const ideaSchema = new mongoose.Schema({
     type: Date,
     default: null,
   },
+  // 0-100 match with what the user stars/deletes/searches (null until enough feedback)
+  personalFit: {
+    type: Number,
+    min: 0,
+    max: 100,
+    default: null,
+  },
+  personalFitReasons: {
+    type: [String],
+    default: [],
+  },
   verification: {
     type: verificationSchema,
     default: () => ({ status: 'unchecked' }),
@@ -168,5 +179,6 @@ ideaSchema.index({ createdAt: -1 });
 ideaSchema.index({ willingnessToPayScore: -1, createdAt: -1 });
 ideaSchema.index({ niche: 1, isBookmarked: 1 });
 ideaSchema.index({ 'validationScorecard.totalScore': -1, willingnessToPayScore: -1, createdAt: -1 });
+ideaSchema.index({ personalFit: -1, 'validationScorecard.totalScore': -1, createdAt: -1 });
 
 export const Idea = mongoose.model('Idea', ideaSchema);

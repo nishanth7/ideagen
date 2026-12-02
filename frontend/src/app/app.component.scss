@@ -1773,3 +1773,129 @@
     cursor: not-allowed;
   }
 }
+
+/* ---- Self-learning ---- */
+.learning-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: 20px;
+  background-color: var(--bg-app);
+  border: 1px solid var(--border-subtle);
+
+  &.enabled {
+    border-color: var(--score-high-text, var(--accent-blue));
+  }
+}
+
+.learning-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.learning-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.learning-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+}
+
+.learning-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.learning-chip {
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-size: 0.76rem;
+
+  &.positive {
+    background-color: var(--score-high-bg, var(--accent-blue-soft));
+    border-color: transparent;
+  }
+
+  &.negative {
+    background-color: var(--score-low-bg, var(--bg-card));
+    border-color: transparent;
+  }
+}
+
+.learning-empty {
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+
+.learning-rules {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.8rem;
+  color: var(--text-primary);
+  line-height: 1.5;
+}
+
+.reason-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background-color: rgba(0, 0, 0, 0.45);
+}
+
+.reason-dialog {
+  width: min(440px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  border-radius: var(--radius-modal);
+  background-color: var(--bg-card);
+  color: var(--text-primary);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3);
+
+  h3 {
+    margin: 0;
+    font-size: 1.05rem;
+  }
+}
+
+.reason-dialog-idea {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.reason-dialog-sub {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.reason-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.reason-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

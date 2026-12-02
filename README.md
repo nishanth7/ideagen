@@ -153,6 +153,28 @@ npm run eval -- run                        # re-run extraction + verification on
 
 `eval run` never writes to MongoDB. It reports citation validity, verification pass rate, average evidence score and token use, and saves a JSON report to `backend/eval/reports/` so you can compare prompt or model changes.
 
+## Self-Learning From Your Actions
+
+The app learns your taste from what you do, with no settings to fill in:
+
+| Action | What it teaches |
+| --- | --- |
+| **Star** an idea (the Starred vault is your shortlist) | Strong "more like this" for its market, scores and topic |
+| **Delete** an idea, optionally with a one-tap reason | "Less like this". The idea is never generated again. Reasons tune the rules: *Not my market* avoids that market, *Too complex* raises the solo-buildability bar, *Weak evidence* raises the evidence bar, and so on |
+| **Custom scans** | Interest in that niche (shown under "Your recent searches") |
+| Opening details, clicking sources, running competitor research | Small interest signals |
+| One-liner stars and deletes | Market interest |
+
+How it is used:
+
+- **For You sort**: each idea gets a 0–100 **Fit** score from embedding similarity to your starred vs deleted ideas, your market affinity and the score dimensions you favour. Hover the badge for the reasons. It switches on after 3 stars or explicit deletes.
+- **Generation**: every scan, Auto-Radar run and one-liner prompt includes your liked and deleted examples and the learned rules.
+- **Filtering**: new ideas that closely match anything you deleted are dropped ("similar to ideas you deleted" in the scan summary). Repeated *Too complex* or *Weak evidence* reasons tighten the quality gate.
+- **Auto-Radar**: picks industries weighted toward markets you like, skips markets you reject, and keeps 25% exploration.
+- Signals fade with a 90-day half-life. Bulk clean-ups ("Clear Unstarred", purge low score) only prevent regeneration and do not count as dislikes.
+
+The **What the app learned** panel shows the profile and has *Recompute fit* and *Reset learning* buttons. Reset clears the action log and turns deletions into regeneration-only memory; your stars stay.
+
 ## 4. Automatic Pull, `npm install`, & Restart on Every GitHub Push
 
 Every push to `main` can automatically run `git pull`, `npm install` (backend + frontend), `npm run build`, and restart `painpoint-backend` (which serves both `/api` and the built Angular frontend on port `5000`) via **PM2**.
@@ -201,9 +223,13 @@ Then in GitHub (**Settings -> Webhooks -> Add webhook**):
 - `POST /api/research` — Body `{ "niche": "Embedded / IoT" }`. Runs the full search → extract → filter → verify pipeline, saves the surviving ideas to MongoDB, and returns them with `scanUsage`, `sourceStatus`, `filterStats` and `warnings`.
 - `POST /api/auth/stream-token` — Returns a 10-minute token accepted only by `GET …/stream` endpoints (for `EventSource`).
 - `GET /api/usage` — Returns cumulative tracked Tavily credits and Gemini tokens plus live Tavily account credit usage (`GET https://api.tavily.com/usage`).
-- `GET /api/ideas` — Returns saved ideas sorted newest-first. Supports optional query parameters `?niche=...` and `?bookmarked=true`.
-- `PATCH /api/ideas/:id/bookmark` — Toggles `isBookmarked` on an idea.
-- `DELETE /api/ideas/:id` — Deletes an idea from MongoDB.
+- `GET /api/ideas` — Returns saved ideas sorted newest-first. Supports optional query parameters `?niche=...`, `?bookmarked=true` and `?sort=newest|score|forYou`.
+- `PATCH /api/ideas/:id/bookmark` — Toggles `isBookmarked` on an idea (recorded as a preference signal).
+- `DELETE /api/ideas/:id?reason=too_complex|not_my_market|already_solved|weak_evidence|too_small|duplicate` — Deletes an idea, remembers it so it is not regenerated, and learns from the optional reason.
+- `POST /api/feedback` — Body `{ "type": "details_open" | "source_click", "ideaId": "...", "url": "..." }`. Records a light interest signal.
+- `GET /api/preferences` — Returns the learned preference profile.
+- `POST /api/preferences/recompute` — Rebuilds the profile and every idea's personal fit.
+- `DELETE /api/preferences` — Resets learning (stars are kept).
 - `GET /api/tavily-results` — Returns saved raw Tavily search results sorted newest-first (supports `?niche=...`).
 - `DELETE /api/tavily-results/:id` — Deletes a saved Tavily search result.
 - `GET /api/one-liners` & `POST /api/one-liners/generate` — Lists and AI-synthesizes crisp single-line Micro-SaaS ideas distilled from all generated vault ideas.

@@ -498,6 +498,110 @@
           }
         </div>
 
+        <div class="learning-panel" [class.enabled]="preferences()?.active">
+          <div class="auto-radar-header">
+            <div class="auto-radar-info">
+              <div class="auto-radar-title-row">
+                <span class="auto-radar-title">What the app learned</span>
+                @if (preferences(); as prefs) {
+                  @if (prefs.active) {
+                    <span class="auto-status-badge active">Personalizing</span>
+                  } @else {
+                    <span class="auto-status-badge">
+                      Learning · {{ prefs.labels.positives + prefs.labels.negatives }}/{{ prefs.labels.minNeeded }} signals
+                    </span>
+                  }
+                }
+              </div>
+              <p class="auto-radar-sub">
+                @if (preferences(); as prefs) {
+                  {{ prefs.labels.positives }} starred · {{ prefs.labels.negatives }} deleted with feedback · {{ prefs.eventsCount }} actions logged
+                  @if (prefs.personalizedIdeas) {
+                    <span> · {{ prefs.personalizedIdeas }} ideas scored for fit</span>
+                  }
+                } @else {
+                  Stars, deletes and searches teach the radar what to look for.
+                }
+              </p>
+            </div>
+            <div class="interval-pills">
+              <button type="button" class="interval-pill" (click)="toggleLearningPanel()">
+                {{ showLearningPanel() ? 'Hide' : 'Details' }}
+              </button>
+            </div>
+          </div>
+
+          @if (showLearningPanel()) {
+            @if (preferences(); as prefs) {
+              <div class="learning-grid">
+                <div class="learning-block">
+                  <span class="learning-label">Markets you like</span>
+                  <div class="learning-chips">
+                    @for (m of prefs.likedMarkets; track m.label) {
+                      <span class="learning-chip positive">{{ m.label }}</span>
+                    } @empty {
+                      <span class="learning-empty">Star a few ideas to teach this.</span>
+                    }
+                  </div>
+                </div>
+                <div class="learning-block">
+                  <span class="learning-label">Markets you avoid</span>
+                  <div class="learning-chips">
+                    @for (m of prefs.dislikedMarkets; track m.label) {
+                      <span class="learning-chip negative">{{ m.label }}</span>
+                    } @empty {
+                      <span class="learning-empty">Nothing yet.</span>
+                    }
+                  </div>
+                </div>
+                <div class="learning-block">
+                  <span class="learning-label">Your recent searches</span>
+                  <div class="learning-chips">
+                    @for (q of prefs.recentSearches; track q.label) {
+                      <span class="learning-chip">{{ q.label }}{{ q.count > 1 ? ' ×' + q.count : '' }}</span>
+                    } @empty {
+                      <span class="learning-empty">No manual scans yet.</span>
+                    }
+                  </div>
+                </div>
+                <div class="learning-block">
+                  <span class="learning-label">Why you delete ideas</span>
+                  <div class="learning-chips">
+                    @for (opt of deleteReasonOptions; track opt.value) {
+                      @if (reasonCount(opt.value) > 0) {
+                        <span class="learning-chip negative">{{ opt.label }} ×{{ reasonCount(opt.value) }}</span>
+                      }
+                    }
+                    @if (!prefs.labels.negatives) {
+                      <span class="learning-empty">Pick a reason when deleting to teach this.</span>
+                    }
+                  </div>
+                </div>
+              </div>
+
+              @if (prefs.rules.length) {
+                <div class="learning-block">
+                  <span class="learning-label">Rules applied to new scans</span>
+                  <ul class="learning-rules">
+                    @for (rule of prefs.rules; track rule) {
+                      <li>{{ rule }}</li>
+                    }
+                  </ul>
+                </div>
+              }
+
+              <div class="interval-pills">
+                <button type="button" class="interval-pill" [disabled]="learningBusy()" (click)="onRecomputeLearning()">
+                  Recompute fit
+                </button>
+                <button type="button" class="interval-pill" [disabled]="learningBusy()" (click)="onResetLearning()">
+                  Reset learning
+                </button>
+              </div>
+            }
+          }
+        </div>
+
         <div class="toolbar-row">
           <div class="filter-tabs" role="tablist" aria-label="Idea vault views">
             <button
@@ -622,6 +726,15 @@
                   (click)="onSelectVaultSort('score')"
                 >
                   Top Score
+                </button>
+                <button
+                  type="button"
+                  class="interval-pill"
+                  [class.active]="vaultSort() === 'forYou'"
+                  [title]="preferences()?.active ? 'Ranked by how well ideas match your stars, deletes and searches' : 'Star or delete a few more ideas to unlock personal ranking'"
+                  (click)="onSelectVaultSort('forYou')"
+                >
+                  For You
                 </button>
               </div>
 
@@ -1216,7 +1329,7 @@
                             }
                             <div class="table-sources">
                               @for (url of idea.sourceUrls; track url) {
-                                <a class="table-source-link" [href]="url" target="_blank" rel="noopener noreferrer">
+                                <a class="table-source-link" [href]="url" target="_blank" rel="noopener noreferrer" (click)="onIdeaSourceClick(idea._id, url)">
                                   {{ formatSourceLabel(url) }} &nearr;
                                 </a>
                               }
@@ -1315,6 +1428,8 @@
                     (bookmarkToggle)="onToggleBookmark($event)"
                     (deleteClick)="onDeleteIdea($event)"
                     (researchCompetitorsClick)="onResearchCompetitors($event)"
+                    (detailsOpened)="onIdeaDetailsOpened($event)"
+                    (sourceClick)="onIdeaSourceClick($event.ideaId, $event.url)"
                   />
                 }
               </div>
@@ -1338,3 +1453,30 @@
     </main>
   }
 </div>
+
+@if (pendingDeleteId()) {
+  <div class="reason-dialog-backdrop" (click)="cancelDelete()">
+    <div
+      class="reason-dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="reason-dialog-title"
+      (click)="$event.stopPropagation()"
+    >
+      <h3 id="reason-dialog-title">Delete this idea?</h3>
+      @if (pendingDeleteIdea(); as idea) {
+        <p class="reason-dialog-idea">{{ idea.proposedMicroSaaS }}</p>
+      }
+      <p class="reason-dialog-sub">Optional: tell the radar why, so it finds fewer ideas like this.</p>
+      <div class="reason-chips">
+        @for (opt of deleteReasonOptions; track opt.value) {
+          <button type="button" class="interval-pill" (click)="confirmDelete(opt.value)">{{ opt.label }}</button>
+        }
+      </div>
+      <div class="reason-dialog-actions">
+        <button type="button" class="interval-pill" (click)="cancelDelete()">Cancel</button>
+        <button type="button" class="interval-pill active" (click)="confirmDelete(null)">Just delete</button>
+      </div>
+    </div>
+  </div>
+}

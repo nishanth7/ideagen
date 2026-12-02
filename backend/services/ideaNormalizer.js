@@ -58,7 +58,13 @@ export function formatEvidenceSnippets(snippets = [], researchDepth = 'deep') {
     .slice(0, limits.maxTotalChars);
 }
 
-export function buildIdeaExtractionPrompt({ niche, snippets = [], existingIdeas = [], researchDepth = 'deep' }) {
+export function buildIdeaExtractionPrompt({
+  niche,
+  snippets = [],
+  existingIdeas = [],
+  researchDepth = 'deep',
+  preferenceGuidance = '',
+}) {
   const existingNote = existingIdeas.length
     ? [
         ``,
@@ -91,6 +97,9 @@ export function buildIdeaExtractionPrompt({ niche, snippets = [], existingIdeas 
     `- 9-10 ONLY when snippets show users paying money today or losing 5+ hours/week.`,
     `- 5-7 for moderate, clearly described pain. 1-4 when evidence is thin or indirect.`,
     `- soloBuildability 1-4 if regulated, hardware-bound, or enterprise-integration heavy.`,
+    ...(preferenceGuidance
+      ? [``, preferenceGuidance, `(Preferences shape WHICH ideas you pick; never invent evidence to satisfy them.)`]
+      : []),
     ...existingNote,
     ``,
     `Evidence Snippets:`,
@@ -103,9 +112,11 @@ export function buildNicheSuggestionPrompt({
   excludedNiches = [],
   topIdeas = [],
   trendingTitles = [],
+  preferenceGuidance = '',
 } = {}) {
   return [
     `You are an autonomous Micro-SaaS market scout.`,
+    ...(preferenceGuidance ? [preferenceGuidance, ``] : []),
     targetIndustry
       ? `Target Industry Sector: "${targetIndustry}". Pick ONE crisp, searchable 2 to 3 word workflow topic INSIDE "${targetIndustry}" (example style: "dental billing", "freight detention", "shopify returns", "HVAC estimating").`
       : `Pick ONE crisp, searchable 2 to 3 word B2B or prosumer workflow topic.`,
@@ -197,7 +208,7 @@ export function buildCompetitorResearchPrompt({ idea, competitorSnippets = [] })
   ].join('\n');
 }
 
-export function buildOneLinerPrompt({ ideas = [], existingOneLiners = [], focus = '' }) {
+export function buildOneLinerPrompt({ ideas = [], existingOneLiners = [], focus = '', preferenceGuidance = '' }) {
   const ideaLines = ideas
     .slice(0, 75)
     .map((idea, i) => {
@@ -231,6 +242,8 @@ export function buildOneLinerPrompt({ ideas = [], existingOneLiners = [], focus 
     `- Each oneLiner MUST be 1 crisp sentence (max ~140 chars): [Who it's for] + [What simple tool does] + [Why they pay].`,
     `- Score honestly (reserve 9-10 for standout simple, high-demand ideas; score hard/obscure ideas lower).`,
     `- Keep niche short (2-3 words) so the user can launch deeper live web research on it with 1 click.`,
+    preferenceGuidance ? `
+${preferenceGuidance}` : ``,
     existingLines ? `\nExisting One-Liners (DO NOT repeat or rephrase these):\n${existingLines}` : ``,
     ``,
     `Generated Vault Ideas (${ideas.length} total, showing top ${Math.min(75, ideas.length)}):`,

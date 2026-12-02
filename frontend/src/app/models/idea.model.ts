@@ -69,6 +69,9 @@ export interface Idea {
   sourcePlatforms?: string[];
   latestEvidenceAt?: string | null;
   verification?: IdeaVerification;
+  /** 0-100 match with what you star/delete/search (null until enough feedback) */
+  personalFit?: number | null;
+  personalFitReasons?: string[];
   researchDepth?: ResearchDepthChoice;
   signalsAnalyzedCount?: number;
   isBookmarked: boolean;
@@ -204,6 +207,56 @@ export interface IdeasResponse {
 
 export interface DeleteIdeaResponse {
   deletedId: string;
+  reason?: DeleteReason | null;
+}
+
+export type DeleteReason =
+  | 'too_complex'
+  | 'not_my_market'
+  | 'already_solved'
+  | 'weak_evidence'
+  | 'too_small'
+  | 'duplicate';
+
+export const DELETE_REASON_OPTIONS: { value: DeleteReason; label: string }[] = [
+  { value: 'too_complex', label: 'Too complex to build' },
+  { value: 'not_my_market', label: 'Not my market' },
+  { value: 'already_solved', label: 'Already solved' },
+  { value: 'weak_evidence', label: 'Weak evidence' },
+  { value: 'too_small', label: 'Market too small' },
+  { value: 'duplicate', label: 'Duplicate' },
+];
+
+export type VaultSortChoice = 'newest' | 'score' | 'forYou';
+
+export interface PreferenceMarket {
+  label: string;
+  score: number;
+}
+
+export interface PreferenceExample {
+  niche: string;
+  industry: string;
+  problemSummary: string;
+  proposedMicroSaaS: string;
+  reason: DeleteReason | null;
+}
+
+export interface PreferenceSummary {
+  active: boolean;
+  labels: { positives: number; negatives: number; minNeeded: number };
+  eventsCount: number;
+  likedMarkets: PreferenceMarket[];
+  dislikedMarkets: PreferenceMarket[];
+  recentSearches: { label: string; count: number }[];
+  reasonCounts: Record<DeleteReason, number>;
+  reasonLabels: Record<DeleteReason, string>;
+  dimensionPreferences: Record<string, number>;
+  rules: string[];
+  adapt: { minSolo: number | null; minEvidence: number | null };
+  examples: { liked: PreferenceExample[]; disliked: PreferenceExample[] };
+  personalizedIdeas: number;
+  builtAt: string;
 }
 
 export interface ToggleBookmarkResponse {

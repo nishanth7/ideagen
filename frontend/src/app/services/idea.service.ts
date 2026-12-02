@@ -8,6 +8,9 @@ import {
   AutoRadarHistoryResponse,
   AutoRadarStatus,
   DeleteIdeaResponse,
+  DeleteReason,
+  PreferenceSummary,
+  VaultSortChoice,
   DiscoveryModeChoice,
   GenerateOneLinersResponse,
   IdeasResponse,
@@ -41,7 +44,7 @@ export interface IdeaQueryOptions {
   bookmarked?: boolean;
   q?: string;
   minScore?: number;
-  sort?: 'newest' | 'score';
+  sort?: VaultSortChoice;
   page?: number;
   limit?: number;
 }
@@ -291,8 +294,26 @@ export class IdeaService {
     );
   }
 
-  deleteIdea(id: string): Observable<DeleteIdeaResponse> {
-    return this.http.delete<DeleteIdeaResponse>(`${this.apiUrl}/ideas/${id}`);
+  deleteIdea(id: string, reason: DeleteReason | null = null): Observable<DeleteIdeaResponse> {
+    const params = reason ? new HttpParams().set('reason', reason) : undefined;
+    return this.http.delete<DeleteIdeaResponse>(`${this.apiUrl}/ideas/${id}`, { params });
+  }
+
+  /** Fire-and-forget UI signal used for preference learning. */
+  recordFeedback(type: 'details_open' | 'source_click', ideaId: string, url?: string): void {
+    this.http.post(`${this.apiUrl}/feedback`, { type, ideaId, url }).subscribe({ error: () => {} });
+  }
+
+  getPreferences(): Observable<PreferenceSummary> {
+    return this.http.get<PreferenceSummary>(`${this.apiUrl}/preferences`);
+  }
+
+  recomputePreferences(): Observable<PreferenceSummary> {
+    return this.http.post<PreferenceSummary>(`${this.apiUrl}/preferences/recompute`, {});
+  }
+
+  resetPreferences(): Observable<PreferenceSummary> {
+    return this.http.delete<PreferenceSummary>(`${this.apiUrl}/preferences`);
   }
 
   researchIdeaCompetitors(

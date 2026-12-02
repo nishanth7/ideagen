@@ -18,6 +18,27 @@ export class IdeaCardComponent {
   @Output() bookmarkToggle = new EventEmitter<string>();
   @Output() deleteClick = new EventEmitter<string>();
   @Output() researchCompetitorsClick = new EventEmitter<string>();
+  /** Fired the first time details are expanded (implicit interest signal). */
+  @Output() detailsOpened = new EventEmitter<string>();
+  @Output() sourceClick = new EventEmitter<{ ideaId: string; url: string }>();
+
+  private detailsOpenReported = false;
+
+  get personalFit(): number | null {
+    const fit = this.idea?.personalFit;
+    return typeof fit === 'number' ? fit : null;
+  }
+
+  get personalFitTitle(): string {
+    const reasons = this.idea?.personalFitReasons ?? [];
+    return reasons.length
+      ? 'Why: ' + reasons.join('; ')
+      : 'How well this matches what you star, delete and search for.';
+  }
+
+  onSourceClick(url: string): void {
+    this.sourceClick.emit({ ideaId: this.idea._id, url });
+  }
 
   readonly showDetails = signal(false);
 
@@ -95,6 +116,10 @@ export class IdeaCardComponent {
 
   toggleDetails(): void {
     this.showDetails.update((v) => !v);
+    if (this.showDetails() && !this.detailsOpenReported) {
+      this.detailsOpenReported = true;
+      this.detailsOpened.emit(this.idea._id);
+    }
   }
 
   onToggleBookmark(): void {

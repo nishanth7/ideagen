@@ -9,6 +9,8 @@ import {
   AiProviderChoice,
   AutoRadarRunLog,
   AutoRadarStatus,
+  DELETE_REASON_OPTIONS,
+  DeleteReason,
   DiscoveryModeChoice,
   Idea,
   OneLinerIdea,
@@ -17,7 +19,9 @@ import {
   ScanUsage,
   SearchEngineChoice,
   TavilyResult,
+  PreferenceSummary,
   UsageSummary,
+  VaultSortChoice,
 } from './models/idea.model';
 import { IdeaService } from './services/idea.service';
 import { ThemeService } from './services/theme.service';
@@ -71,7 +75,19 @@ export class AppComponent implements OnInit, OnDestroy {
 
   readonly vaultSearch = signal('');
   readonly vaultMinScore = signal(0);
-  readonly vaultSort = signal<'newest' | 'score'>('newest');
+  readonly vaultSort = signal<VaultSortChoice>('newest');
+
+  // Self-learning: delete-reason dialog + learned-preferences panel
+  readonly deleteReasonOptions = DELETE_REASON_OPTIONS;
+  readonly pendingDeleteId = signal<string | null>(null);
+  readonly pendingDeleteIdea = computed(() => {
+    const id = this.pendingDeleteId();
+    return id ? this.ideas().find((i) => i._id === id) ?? null : null;
+  });
+  readonly preferences = signal<PreferenceSummary | null>(null);
+  readonly showLearningPanel = signal(false);
+  readonly learningBusy = signal(false);
+  private preferencesRefreshTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly tavilyResults = signal<TavilyResult[]>([]);
   readonly isLoadingList = signal(false);
@@ -179,6 +195,9 @@ export class AppComponent implements OnInit, OnDestroy {
     if (this.vaultSearchDebounce) {
       clearTimeout(this.vaultSearchDebounce);
     }
+    if (this.preferencesRefreshTimer) {
+      clearTimeout(this.preferencesRefreshTimer);
+    }
   }
 
   checkAuthAndBootstrap(): void {
@@ -238,6 +257,77 @@ export class AppComponent implements OnInit, OnDestroy {
     this.loadTavilyResults();
     this.loadUsage();
     this.loadAutoRadar();
+    this.loadPreferences();
+  }
+
+  loadPreferences(): void {
+    this.ideaService.getPreferences().subscribe({
+      next: (summary) => this.preferences.set(summary),
+      error: () => {},
+    });
+  }
+
+  /** The backend recomputes fit a few seconds after feedback; refresh after it. */
+  private schedulePreferencesRefresh(delayMs = 6000): void {
+    if (this.preferencesRefreshTimer) clearTimeout(this.preferencesRefreshTimer);
+    this.preferencesRefreshTimer = setTimeout(() => {
+      this.preferencesRefreshTimer = null;
+      this.loadPreferences();
+      if (this.vaultSort() === 'forYou') this.loadIdeas(true);
+    }, delayMs);
+  }
+
+  toggleLearningPanel(): void {
+    this.showLearningPanel.update((v) => !v);
+    if (this.showLearningPanel()) this.loadPreferences();
+  }
+
+  onRecomputeLearning(): void {
+    this.learningBusy.set(true);
+    this.ideaService.recomputePreferences().subscribe({
+      next: (summary) => {
+        this.preferences.set(summary);
+        this.learningBusy.set(false);
+        this.statusMessage.set('Recomputed personal fit for the vault.');
+        if (this.vaultSort() === 'forYou') this.loadIdeas(true);
+      },
+      error: (err) => {
+        this.learningBusy.set(false);
+        this.errorMessage.set(err?.error?.error || 'Failed to recompute preferences.');
+      },
+    });
+  }
+
+  onResetLearning(): void {
+    if (!confirm('Forget everything the app learned from your stars, deletes and searches? Deleted ideas will still not be regenerated.')) {
+      return;
+    }
+    this.learningBusy.set(true);
+    this.ideaService.resetPreferences().subscribe({
+      next: (summary) => {
+        this.preferences.set(summary);
+        this.learningBusy.set(false);
+        this.statusMessage.set('Learning reset. Personal fit scores cleared.');
+        if (this.vaultSort() === 'forYou') this.onSelectVaultSort('newest');
+        else this.loadIdeas(true);
+      },
+      error: (err) => {
+        this.learningBusy.set(false);
+        this.errorMessage.set(err?.error?.error || 'Failed to reset learning.');
+      },
+    });
+  }
+
+  reasonCount(reason: DeleteReason): number {
+    return this.preferences()?.reasonCounts?.[reason] ?? 0;
+  }
+
+  onIdeaDetailsOpened(id: string): void {
+    this.ideaService.recordFeedback('details_open', id);
+  }
+
+  onIdeaSourceClick(id: string, url: string): void {
+    this.ideaService.recordFeedback('source_click', id, url);
   }
 
   loadIdeas(resetPage = true): void {
@@ -322,7 +412,7 @@ export class AppComponent implements OnInit, OnDestroy {
     this.loadIdeas(true);
   }
 
-  onSelectVaultSort(sort: 'newest' | 'score'): void {
+  onSelectVaultSort(sort: VaultSortChoice): void {
     this.vaultSort.set(sort);
     this.loadIdeas(true);
   }
@@ -814,6 +904,7 @@ export class AppComponent implements OnInit, OnDestroy {
           updated.isBookmarked ? c + 1 : Math.max(0, c - 1)
         );
         this.setBusy(id, false);
+        this.schedulePreferencesRefresh();
       },
       error: (err) => {
         this.setBusy(id, false);
@@ -870,12 +961,24 @@ export class AppComponent implements OnInit, OnDestroy {
       });
   }
 
+  /** Opens the optional "why?" dialog; the reason teaches the preference model. */
   onDeleteIdea(id: string): void {
+    this.pendingDeleteId.set(id);
+  }
+
+  cancelDelete(): void {
+    this.pendingDeleteId.set(null);
+  }
+
+  confirmDelete(reason: DeleteReason | null): void {
+    const id = this.pendingDeleteId();
+    if (!id) return;
+    this.pendingDeleteId.set(null);
     this.setBusy(id, true);
     this.errorMessage.set(null);
 
     const existing = this.ideas().find((i) => i._id === id);
-    this.ideaService.deleteIdea(id).subscribe({
+    this.ideaService.deleteIdea(id, reason).subscribe({
       next: ({ deletedId }) => {
         this.ideas.update((current) =>
           current.filter((item) => item._id !== deletedId)
@@ -885,6 +988,7 @@ export class AppComponent implements OnInit, OnDestroy {
           this.starredTotalCount.update((c) => Math.max(0, c - 1));
         }
         this.setBusy(id, false);
+        this.schedulePreferencesRefresh();
       },
       error: (err) => {
         this.setBusy(id, false);

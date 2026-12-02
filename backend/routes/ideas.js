@@ -27,6 +27,16 @@ import {
   loadRecentIdeasForDedupe,
 } from '../services/ideaPipelineService.js';
 import {
+  buildPreferenceGuidance,
+  getPreferenceSummary,
+  loadPreferenceProfile,
+  recomputeAllPersonalFit,
+  recordFeedback,
+  rememberRejectedIdeas,
+  resetLearning,
+} from '../services/preferenceService.js';
+import { DELETE_REASONS } from '../models/FeedbackEvent.js';
+import {
   getAutoRadarHistory,
   getAutoRadarStatus,
   runAutoRadarCycle,
@@ -130,6 +140,7 @@ function searchEngineLabel(searchEngine, researchDepth) {
  * Usage is always recorded, including on failure/abort.
  */
 async function runResearchScan({ niche, provider, searchEngine, researchDepth, signal, emit = () => {} }) {
+  void recordFeedback({ type: 'scan', niche });
   let tavilyCreditsSpent = 0;
   let aiUsage = null;
   let completed = false;
@@ -207,11 +218,13 @@ async function runResearchScan({ niche, provider, searchEngine, researchDepth, s
     });
 
     const existingIdeas = await loadRecentIdeasForDedupe();
+    const profile = await loadPreferenceProfile().catch(() => null);
 
     const aiResult = await extractIdeasWithProvider(niche, searchResult.snippets, {
       provider,
       researchDepth,
       existingIdeas,
+      preferenceGuidance: buildPreferenceGuidance(profile),
       signal,
       onFallback: () => {
         emit('progress', {
@@ -230,6 +243,7 @@ async function runResearchScan({ niche, provider, searchEngine, researchDepth, s
       existingIdeas,
       rejectedNoEvidence: aiResult.rejectedNoEvidence || 0,
       provider: aiResult.fallbackUsed ? 'antigravity-cli' : provider,
+      profile,
       signal,
       onStage: (stage, message) =>
         emit('progress', {
@@ -422,7 +436,9 @@ router.get('/ideas', async (req, res, next) => {
     const sortSpec =
       sort === 'score'
         ? { 'validationScorecard.totalScore': -1, willingnessToPayScore: -1, createdAt: -1 }
-        : { createdAt: -1 };
+        : sort === 'forYou'
+          ? { personalFit: -1, 'validationScorecard.totalScore': -1, createdAt: -1 }
+          : { createdAt: -1 };
 
     const pageNum = Math.max(1, Number(page) || 1);
     const limitNum = Math.min(100, Math.max(1, Number(limit) || 24));
@@ -457,10 +473,11 @@ router.get('/ideas', async (req, res, next) => {
 router.delete('/ideas/bulk/low-score', async (req, res, next) => {
   try {
     const maxScore = Math.min(9, Math.max(1, Number(req.query.maxScore) || 6));
-    const result = await Idea.deleteMany({
-      isBookmarked: false,
-      willingnessToPayScore: { $lte: maxScore },
-    });
+    const filter = { isBookmarked: false, willingnessToPayScore: { $lte: maxScore } };
+    // Bulk clean-ups are remembered for dedupe only (not as "dislikes").
+    const doomed = await Idea.find(filter).select('+embedding').lean();
+    await rememberRejectedIdeas(doomed, { reason: 'bulk_cleanup', weight: 0 });
+    const result = await Idea.deleteMany({ _id: { $in: doomed.map((d) => d._id) } });
     return res.json({ deletedCount: result.deletedCount || 0 });
   } catch (err) {
     return next(err);
@@ -473,7 +490,9 @@ router.delete('/ideas/bulk/low-score', async (req, res, next) => {
  */
 router.delete('/ideas/bulk/unstarred', async (_req, res, next) => {
   try {
-    const result = await Idea.deleteMany({ isBookmarked: false });
+    const doomed = await Idea.find({ isBookmarked: false }).select('+embedding').lean();
+    await rememberRejectedIdeas(doomed, { reason: 'bulk_cleanup', weight: 0 });
+    const result = await Idea.deleteMany({ _id: { $in: doomed.map((d) => d._id) } });
     return res.json({ deletedCount: result.deletedCount || 0 });
   } catch (err) {
     return next(err);
@@ -498,8 +517,9 @@ router.patch('/ideas/:id/bookmark', async (req, res, next) => {
 
     idea.isBookmarked = !idea.isBookmarked;
     await idea.save();
+    void recordFeedback({ type: idea.isBookmarked ? 'star' : 'unstar', idea });
 
-    return res.json({ idea });
+    return res.json({ idea: toClientIdea(idea) });
   } catch (err) {
     return next(err);
   }
@@ -569,6 +589,7 @@ router.post('/ideas/:id/competitors', async (req, res, next) => {
     }
     idea.competitorsResearchedAt = new Date();
     await idea.save();
+    void recordFeedback({ type: 'competitor_research', idea });
 
     await recordUsage({
       tavilyCredits: tavilyCreditsUsed || 0,
@@ -604,12 +625,19 @@ router.delete('/ideas/:id', async (req, res, next) => {
       return res.status(400).json({ error: 'Invalid idea ID.' });
     }
 
-    const deleted = await Idea.findByIdAndDelete(id);
-    if (!deleted) {
+    const reasonParam = typeof req.query.reason === 'string' ? req.query.reason : '';
+    const reason = DELETE_REASONS.includes(reasonParam) ? reasonParam : null;
+
+    const idea = await Idea.findById(id).select('+embedding').lean();
+    if (!idea) {
       return res.status(404).json({ error: 'Idea not found.' });
     }
+    // Remember it (never regenerate it) and learn from it, then delete.
+    await rememberRejectedIdeas([idea], { reason, weight: 1 });
+    await Idea.deleteOne({ _id: id });
+    void recordFeedback({ type: 'delete', idea, reason });
 
-    return res.json({ deletedId: id });
+    return res.json({ deletedId: id, reason });
   } catch (err) {
     return next(err);
   }
@@ -788,11 +816,13 @@ router.post('/one-liners/generate', async (req, res, next) => {
       .select('oneLiner')
       .lean();
 
+    const profile = await loadPreferenceProfile().catch(() => null);
     const result = await distillOneLinerIdeasWithProvider({
       provider: requestedProvider,
       ideas,
       existingOneLiners,
       focus,
+      preferenceGuidance: buildPreferenceGuidance(profile),
     });
 
     const saved =
@@ -835,6 +865,13 @@ router.patch('/one-liners/:id/bookmark', async (req, res, next) => {
 
     item.isBookmarked = !item.isBookmarked;
     await item.save();
+    void recordFeedback({
+      type: item.isBookmarked ? 'oneliner_star' : 'oneliner_unstar',
+      oneLinerId: item._id,
+      niche: item.niche,
+      industry: item.industry,
+      idea: { niche: item.niche, industry: item.industry, problemSummary: item.oneLiner, targetCustomer: item.targetBuyer },
+    });
     return res.json({ oneLiner: item });
   } catch (err) {
     return next(err);
@@ -856,8 +893,75 @@ router.delete('/one-liners/:id', async (req, res, next) => {
     if (!deleted) {
       return res.status(404).json({ error: 'Single-line idea not found.' });
     }
+    void recordFeedback({
+      type: 'oneliner_delete',
+      oneLinerId: deleted._id,
+      niche: deleted.niche,
+      industry: deleted.industry,
+      idea: { niche: deleted.niche, industry: deleted.industry, problemSummary: deleted.oneLiner, targetCustomer: deleted.targetBuyer },
+    });
 
     return res.json({ deletedId: id });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * POST /api/feedback
+ * Lightweight UI signals: { type: 'details_open' | 'source_click', ideaId, url? }.
+ */
+const CLIENT_FEEDBACK_TYPES = new Set(['details_open', 'source_click']);
+router.post('/feedback', async (req, res, next) => {
+  try {
+    const type = typeof req.body?.type === 'string' ? req.body.type : '';
+    const ideaId = typeof req.body?.ideaId === 'string' ? req.body.ideaId : '';
+    if (!CLIENT_FEEDBACK_TYPES.has(type) || !mongoose.Types.ObjectId.isValid(ideaId)) {
+      return res.status(400).json({ error: 'Unsupported feedback event.' });
+    }
+    const idea = await Idea.findById(ideaId).lean();
+    if (!idea) return res.status(404).json({ error: 'Idea not found.' });
+    const url = typeof req.body?.url === 'string' && /^https?:///i.test(req.body.url) ? req.body.url : '';
+    await recordFeedback({ type, idea, url });
+    return res.status(202).json({ ok: true });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * GET /api/preferences
+ * What the app has learned from your stars, deletes, searches and clicks.
+ */
+router.get('/preferences', async (_req, res, next) => {
+  try {
+    return res.json(await getPreferenceSummary());
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * POST /api/preferences/recompute
+ * Re-scores every vault idea against the current profile.
+ */
+router.post('/preferences/recompute', async (_req, res, next) => {
+  try {
+    await recomputeAllPersonalFit();
+    return res.json(await getPreferenceSummary());
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * DELETE /api/preferences
+ * Forget learned taste (stars and the "don't regenerate deleted ideas" memory are kept).
+ */
+router.delete('/preferences', async (_req, res, next) => {
+  try {
+    await resetLearning();
+    return res.json(await getPreferenceSummary());
   } catch (err) {
     return next(err);
   }

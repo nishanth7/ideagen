@@ -70,12 +70,16 @@ export const INDUSTRY_VERTICALS = [
  * Pick the next industry vertical that has not been scanned recently.
  * @param {string[]} recentIndustries
  */
-export function pickNextIndustryVertical(recentIndustries = []) {
+export function pickNextIndustryVertical(recentIndustries = [], picker = null) {
   const recentSet = new Set(recentIndustries.map((i) => i.toLowerCase()));
   const candidates = INDUSTRY_VERTICALS.filter(
     (v) => !recentSet.has(v.industry.toLowerCase())
   );
   const pool = candidates.length > 0 ? candidates : INDUSTRY_VERTICALS;
+  if (typeof picker === 'function') {
+    const picked = picker(pool);
+    if (picked) return picked;
+  }
   return pool[Math.floor(Math.random() * pool.length)];
 }
 

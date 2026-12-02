@@ -642,3 +642,18 @@
   font-size: 0.75rem;
   color: var(--text-secondary);
 }
+
+.trust-pill.fit {
+  background-color: var(--accent-blue-soft);
+  color: var(--accent-blue);
+
+  &.high {
+    background-color: var(--score-high-bg);
+    color: var(--score-high-text, var(--accent-blue));
+  }
+
+  &.low {
+    background-color: var(--score-low-bg);
+    color: var(--text-secondary);
+  }
+}

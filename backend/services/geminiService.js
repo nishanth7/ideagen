@@ -300,8 +300,8 @@ export async function callGeminiJson({ prompt, schema, temperature = 0.4, signal
  * Extract 2-4 Micro-SaaS opportunities from search snippets using Gemini structured outputs.
  */
 export async function extractMicroSaaSIdeas(niche, snippets, options = {}) {
-  const { signal, existingIdeas = [], industry = '', researchDepth = 'deep' } = options;
-  const prompt = buildIdeaExtractionPrompt({ niche, snippets, existingIdeas, researchDepth });
+  const { signal, existingIdeas = [], industry = '', researchDepth = 'deep', preferenceGuidance = '' } = options;
+  const prompt = buildIdeaExtractionPrompt({ niche, snippets, existingIdeas, researchDepth, preferenceGuidance });
 
   const { parsed, usage } = await callGeminiJson({
     prompt,
@@ -354,10 +354,11 @@ export async function distillOneLinerIdeasWithGemini({
   ideas = [],
   existingOneLiners = [],
   focus = '',
+  preferenceGuidance = '',
   signal,
 } = {}) {
   const { parsed, usage } = await callGeminiJson({
-    prompt: buildOneLinerPrompt({ ideas, existingOneLiners, focus }),
+    prompt: buildOneLinerPrompt({ ideas, existingOneLiners, focus, preferenceGuidance }),
     schema: ONE_LINER_LIST_SCHEMA,
     temperature: 0.4,
     signal,

@@ -8,6 +8,7 @@ import mongoose from 'mongoose';
 import ideasRouter from './routes/ideas.js';
 import systemRouter from './routes/system.js';
 import { initAutoRadarScheduler } from './services/autoRadarService.js';
+import { scheduleRecompute } from './services/preferenceService.js';
 import {
   clearLoginFailures,
   createAuthToken,
@@ -115,6 +116,8 @@ async function startServer() {
     await mongoose.connect(MONGO_URI);
     console.log(`Connected to MongoDB at ${MONGO_URI}`);
     await initAutoRadarScheduler();
+    // Refresh personal-fit scores and their similarity baselines in the background.
+    scheduleRecompute(15000);
     app.listen(PORT, HOST, () => {
       console.log(`PainPoint Radar backend listening on http://${HOST}:${PORT}`);
     });

@@ -12,8 +12,18 @@
     </span>
   </header>
 
-  @if (evidenceScore !== null || verificationLabel) {
+  @if (evidenceScore !== null || verificationLabel || personalFit !== null) {
     <div class="trust-row">
+      @if (personalFit !== null) {
+        <span
+          class="trust-pill fit"
+          [class.high]="personalFit >= 65"
+          [class.low]="personalFit < 40"
+          [title]="personalFitTitle"
+        >
+          Fit {{ personalFit }}%
+        </span>
+      }
       @if (evidenceScore !== null) {
         <span
           class="trust-pill evidence"
@@ -209,7 +219,7 @@
             @for (ev of idea.evidenceQuotes; track ev.url) {
               <blockquote class="evidence-quote">
                 <p>“{{ ev.quote }}”</p>
-                <a [href]="ev.url" target="_blank" rel="noopener noreferrer">
+                <a [href]="ev.url" target="_blank" rel="noopener noreferrer" (click)="onSourceClick(ev.url)">
                   {{ formatSourceLabel(ev.url) }} &rarr;
                 </a>
               </blockquote>
@@ -237,6 +247,7 @@
           target="_blank"
           rel="noopener noreferrer"
           [title]="url"
+          (click)="onSourceClick(url)"
         >
           <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
             <path
