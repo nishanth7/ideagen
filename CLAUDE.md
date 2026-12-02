@@ -37,7 +37,7 @@ CI (`.github/workflows/ci.yml`) runs both `check` scripts on every push and PR.
 2. **Small, focused diffs.** No drive-by refactors or reformatting outside the task. Match existing patterns before inventing new ones.
 3. **Verify, don't assume.** Run the package's `npm run check` before saying work is done. For UI changes, also check the page in the browser preview at desktop width, 375px, and dark mode.
 4. **Tests for logic.** New backend service logic (scoring, verdicts, gates, parsing) gets `node:test` coverage with no network or DB access.
-5. **Git:** never commit, push, or open PRs unless asked. Never work directly on `main` for feature work — use a branch (`feat/<short-name>`). Never force-push. Pushing `main` deploys to production.
+5. **Git:** never commit, push, or open PRs unless asked. Never work directly on `main` — use a branch (`feat/<short-name>`, `fix/…`, `chore/…`). **Never commit to `main` and never push to `main`, ever** (pushing deploys to production); changes reach `main` only by merging a reviewed PR. If asked to commit while on `main`, create a branch first. A PreToolUse hook (`.claude/hooks/protect-main.mjs`) enforces this. Never force-push.
 6. **Dependencies:** prefer the standard library and existing deps. Ask before adding a runtime dependency; pin exact major versions.
 7. **Docs stay true.** If a change alters a decision in `docs/`, update the doc in the same change. New env vars go in `backend/.env.example` with a comment.
 
