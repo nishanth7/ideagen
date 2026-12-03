@@ -10,7 +10,7 @@ Revised 2026-12-02 after the research in [reports/Micro SaaS factory growth play
 
 | Area | Decision |
 |---|---|
-| Hosting | Existing InterServer VM behind Cloudflare (free plan), wildcard `*.studio-domain` |
+| Hosting | Existing InterServer VM behind Cloudflare (free plan), wildcard `*.nanolinks.app` |
 | Email | Resend, sending from one warmed `mail.` subdomain, idea name in the From display name |
 | Approvals | Founder approves: design, publish, noindex→index, public posts, broadcasts, submissions, any spend, kill/graduate decisions |
 | Design input | Reference URLs, free-text instructions, logo/screenshot uploads |
@@ -19,7 +19,8 @@ Revised 2026-12-02 after the research in [reports/Micro SaaS factory growth play
 | **New: idea types** | `standalone` · `marketplace` (Shopify, Atlassian/Jira, monday.com, Chrome, WordPress, MCP) · `free-tool-first` |
 | **New: positioning** | B2B by default. Pricing floor: entry $29–49/mo, main tier $79–149/mo, annual = 2 months free. Consumer ideas under $10/mo must justify a free distribution channel |
 | **New: build trigger** | "Build" requires money or stated-price commitments — never signups alone |
-| Open | Studio domain name |
+| **Studio domain** | `nanolinks.app` (already owned). Ideas are validated on `<slug>.nanolinks.app`; admin on `admin.nanolinks.app`; email from `mail.nanolinks.app`. Check Google Safe Browsing + MXToolbox blacklists before go-live |
+| **Graduation domains** | Bought only after Gate 1 "Build" (approval required): `.in` for India-focused products, `.com` (else `.app`/`.io`) for global ones. Never cheap promo TLDs (`.site`, `.online`, `.xyz`, `.top`) — abuse-flagged, low B2B trust, high renewals |
 
 ---
 
@@ -58,9 +59,9 @@ Every threshold is a starting heuristic; retune after the first 10–20 ideas us
 
 ```
 Cloudflare (wildcard DNS, SSL, cache, Turnstile)
-  ├─ admin.studio  → painpoint-backend :5000  (existing admin UI + API, passcode)
-  └─ *.studio      → factory-public    :5100  (pages, free tools, lead/survey/event APIs)
-                     factory-worker            (Agenda jobs: AI, email, scoring, verdicts, monitors)
+  ├─ admin.nanolinks.app  → painpoint-backend :5000  (existing admin UI + API, passcode)
+  └─ *.nanolinks.app      → factory-public    :5100  (pages, free tools, lead/survey/event APIs)
+                     factory-worker            (MongoDB job queue: AI, email, scoring, verdicts, monitors)
                      MongoDB (shared)
 External: Gemini · free search APIs (Reddit/HN/SE/GitHub) · Resend · later: Search Console, Bing WMT, MoR (Dodo/Paddle)
 ```
@@ -89,14 +90,14 @@ Public pages serve `X-Robots-Tag: noindex` + `<meta name="robots" content="noind
 
 ### Phase 0 — Foundations
 - Domain + Cloudflare wildcard + Origin cert on nginx; `factory-public` and `factory-worker` PM2 apps; deploy script updates
-- Models above, Agenda queue, Approval inbox
+- Models above (Phase 0 subset: Project, Lead, Event, Approval, Suppression, EmailHealth), built-in MongoDB job queue (`services/jobQueueService.js`; no Agenda dependency), Approval inbox. Setup runbook: [FACTORY_SETUP.md](FACTORY_SETUP.md)
 - Public lead/event APIs: Turnstile, honeypot, rate limit, disposable-email filter, CORS
 - **Noindex-by-default** headers and robots handling
 - **UTM attribution + internal-traffic exclusion** (founder IP/cookie, `utm_source=friends`)
 - **Deliverability plumbing:** SPF/DKIM/DMARC (`p=none` start), RFC 8058 one-click unsubscribe, postal-address footer, Resend bounce/complaint webhook → auto-suppression, warm-up throttle (≤150 day 1 → ≤2,000 day 7), complaint alarm 0.1% / hard stop 0.3%
 - **Consent log** (GDPR proof; India DPDP duties from ~May 2027)
 
-**Done when:** `test.studio-domain` serves a noindex page whose form records a double-opted-in lead with consent and UTM.
+**Done when:** `test.nanolinks.app` serves a noindex page whose form records a double-opted-in lead with consent and UTM.
 
 ### Phase 1 — Decision engine + page factory
 - **Niche scoring model** (Gate 0): B2B buyer, $50+ price ceiling, existing demand channel, clone resistance, expansion path, global sellability, independent pain-signal count, paid competitor. Shown on starred ideas; low scores suggest "park"

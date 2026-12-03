@@ -54,7 +54,7 @@
                 class="nav-link"
                 [routerLink]="item.path"
                 routerLinkActive="active"
-                [routerLinkActiveOptions]="{ exact: false }"
+                [routerLinkActiveOptions]="{ exact: !!item.exact }"
               >
                 <app-icon [name]="item.icon" [size]="19" />
                 <span class="nav-label">{{ item.label }}</span>

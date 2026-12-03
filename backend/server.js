@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import mongoose from 'mongoose';
+import factoryRouter from './routes/factory.js';
 import ideasRouter from './routes/ideas.js';
 import systemRouter from './routes/system.js';
 import { initAutoRadarScheduler } from './services/autoRadarService.js';
@@ -93,6 +94,7 @@ app.post('/api/auth/stream-token', requirePasscodeAuth, (_req, res) => {
 });
 
 app.use('/api/system', requirePasscodeAuth, systemRouter);
+app.use('/api/factory', requirePasscodeAuth, factoryRouter);
 app.use('/api', requirePasscodeAuth, ideasRouter);
 
 // Serve built Angular frontend when available (single-port production/VM mode)

@@ -37,6 +37,15 @@ const ICONS: Record<string, string> = {
     'M9 7a6 3 0 1 0 12 0A6 3 0 1 0 9 7zM9 7v4c0 1.7 2.7 3 6 3s6-1.3 6-3V7M3 13a6 3 0 0 0 9 2.6M3 13v4c0 1.7 2.7 3 6 3 1.2 0 2.3-.2 3.2-.5',
   chip: 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4',
   filter: 'M4 5h16l-6 8v5l-4 2v-7z',
+  factory: 'M3 21h18M4 21V10l5 3V10l5 3V10l5 3v8M18 13V4h2v9',
+  inbox: 'M4 13l2.5-8h11L20 13M4 13v6h16v-6M4 13h4.5l1 2h5l1-2H20',
+  mail: 'M3 6h18v12H3zM3 7l9 6 9-6',
+  users: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a6 6 0 0 1 12 0v1M16 3.1a4 4 0 0 1 0 7.8M18 14.5a6 6 0 0 1 4 5.5v1',
+  copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
+  external: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
+  edit: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
+  pause: 'M8 5v14M16 5v14',
+  send: 'M21 3L10 14M21 3l-7 18-4-7-7-4z',
 };
 
 @Component({

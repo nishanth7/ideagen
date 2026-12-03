@@ -4,6 +4,8 @@ export interface NavItem {
   path: string;
   label: string;
   icon: string;
+  /** Highlight only on an exact URL match (for parents of nested routes). */
+  exact?: boolean;
 }
 
 export interface NavGroup {
@@ -32,6 +34,15 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: 'Intelligence',
     items: [{ path: '/insights', label: 'Insights', icon: 'sparkles' }],
+  },
+  {
+    label: 'Factory',
+    items: [
+      { path: '/factory', label: 'Projects', icon: 'factory', exact: true },
+      { path: '/factory/approvals', label: 'Approvals', icon: 'inbox' },
+      { path: '/factory/leads', label: 'Leads', icon: 'users' },
+      { path: '/factory/email', label: 'Email health', icon: 'mail' },
+    ],
   },
   { label: 'System', items: [{ path: '/settings', label: 'Settings', icon: 'settings' }] },
 ];
@@ -91,6 +102,30 @@ export const routes: Routes = [
     title: 'Settings · PainPoint Radar',
     data: { title: 'Settings', subtitle: 'Providers, usage and server health' },
     loadComponent: () => import('./pages/settings.page').then((m) => m.SettingsPage),
+  },
+  {
+    path: 'factory',
+    title: 'Factory · PainPoint Radar',
+    data: { title: 'Factory', subtitle: 'Turn starred ideas into validation pages. You approve every public step.' },
+    loadComponent: () => import('./pages/factory-projects.page').then((m) => m.FactoryProjectsPage),
+  },
+  {
+    path: 'factory/approvals',
+    title: 'Approvals · PainPoint Radar',
+    data: { title: 'Approvals', subtitle: 'Publish, kill and other gated steps waiting for your decision' },
+    loadComponent: () => import('./pages/factory-approvals.page').then((m) => m.FactoryApprovalsPage),
+  },
+  {
+    path: 'factory/leads',
+    title: 'Leads · PainPoint Radar',
+    data: { title: 'Leads', subtitle: 'Waitlist signups across factory projects' },
+    loadComponent: () => import('./pages/factory-leads.page').then((m) => m.FactoryLeadsPage),
+  },
+  {
+    path: 'factory/email',
+    title: 'Email health · PainPoint Radar',
+    data: { title: 'Email health', subtitle: 'Deliverability, warm-up and the sending switch' },
+    loadComponent: () => import('./pages/factory-email-health.page').then((m) => m.FactoryEmailHealthPage),
   },
   { path: '**', redirectTo: 'dashboard' },
 ];

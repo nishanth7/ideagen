@@ -17,7 +17,7 @@
 - Error responses are always `{ error: string }` with a human-readable message; never leak stack traces or secrets.
 - Config comes from `process.env` with a safe default, read through a small getter in the owning service; document every new variable in `.env.example`.
 - Mongoose: define indexes for every query pattern you add (`schema.index(...)`), use `.lean()` for read-only queries, project only needed fields, and paginate lists (`page`, `limit` with a max).
-- Long-running or scheduled work (factory generation, emails, monitors) belongs in background jobs (planned: Agenda in `factory-worker`), never in a request handler.
+- Long-running or scheduled work (factory generation, emails, monitors) belongs in background jobs (`enqueueJob` from `services/jobQueueService.js`, run by `worker.js` as `factory-worker`), never in a request handler. Job handlers must be idempotent (at-least-once delivery).
 - Logging: `console.log`/`console.error` with a `[Area]` prefix; no personal data or keys in logs.
 
 ## Testing
