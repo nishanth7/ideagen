@@ -122,5 +122,8 @@
     "schematicCollections": [
       "angular-eslint"
     ]
+  },
+  "cli": {
+    "analytics": false
   }
 }

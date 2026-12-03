@@ -1,0 +1,211 @@
+<form class="pf" novalidate (submit)="$event.preventDefault(); submit()">
+  @if (mode() === 'create') {
+    <label class="field">
+      <span class="field-label">Starred idea</span>
+      <select
+        class="input"
+        [value]="ideaId()"
+        [disabled]="ideasLoading()"
+        (change)="pickIdea(val($event))"
+        [attr.aria-describedby]="formId + '-idea-hint'"
+      >
+        <option value="">{{ ideasLoading() ? 'Loading starred ideas…' : 'No linked idea' }}</option>
+        @for (idea of ideas(); track idea._id) {
+          <option [value]="idea._id" [disabled]="idea.hasProject">
+            {{ idea.proposedMicroSaaS || idea.niche }}{{ idea.hasProject ? ' (already has a project)' : '' }}
+          </option>
+        }
+      </select>
+      <span class="field-hint" [id]="formId + '-idea-hint'">
+        @if (!ideasLoading() && ideas().length === 0) {
+          No starred ideas yet. Star an idea in the vault to link it.
+        } @else {
+          Picking an idea pre-fills the name and page copy. Ideas with a project are disabled.
+        }
+      </span>
+    </label>
+  }
+
+  <label class="field">
+    <span class="field-label">Project name <span aria-hidden="true">*</span></span>
+    <input
+      class="input"
+      required
+      autocomplete="off"
+      [attr.maxlength]="limits.name"
+      [value]="name()"
+      [class.invalid]="!!showError('name')"
+      [attr.aria-invalid]="!!showError('name')"
+      [attr.aria-describedby]="showError('name') ? errorId('name') : null"
+      (input)="name.set(val($event))"
+      (blur)="touch('name')"
+      placeholder="e.g. ClinicNoShow"
+    />
+    @if (showError('name'); as err) {
+      <span class="field-error" role="alert" [id]="errorId('name')">{{ err }}</span>
+    }
+  </label>
+
+  @if (mode() === 'create') {
+    <label class="field">
+      <span class="field-label">Slug (optional)</span>
+      <input
+        class="input"
+        autocomplete="off"
+        spellcheck="false"
+        [attr.maxlength]="limits.slug"
+        [value]="slug()"
+        [class.invalid]="!!showError('slug')"
+        [attr.aria-invalid]="!!showError('slug')"
+        [attr.aria-describedby]="(showError('slug') ? errorId('slug') + ' ' : '') + formId + '-slug-hint'"
+        (input)="slug.set(val($event).toLowerCase())"
+        (blur)="touch('slug')"
+        placeholder="derived from the name"
+      />
+      <span class="field-hint" [id]="formId + '-slug-hint'">
+        Page address: <code class="pf-url">{{ urlPreview() }}</code>
+      </span>
+      @if (showError('slug'); as err) {
+        <span class="field-error" role="alert" [id]="errorId('slug')">{{ err }}</span>
+      }
+    </label>
+  }
+
+  <div class="field" role="group" [attr.aria-labelledby]="formId + '-type-label'">
+    <span class="field-label" [id]="formId + '-type-label'">Type</span>
+    <div class="option-tiles pf-types">
+      @for (t of types; track t.value) {
+        <button
+          type="button"
+          class="option-tile"
+          [class.active]="type() === t.value"
+          [attr.aria-pressed]="type() === t.value"
+          (click)="type.set(t.value)"
+        >
+          <strong>{{ t.label }}</strong>
+          <span>{{ t.hint }}</span>
+        </button>
+      }
+    </div>
+  </div>
+
+  <fieldset class="pf-group">
+    <legend class="field-label">Landing page copy</legend>
+
+    <label class="field">
+      <span class="pf-label-row">
+        <span class="field-label">Headline</span>
+        <span class="pf-count">{{ headline().length }}/{{ limits.headline }}</span>
+      </span>
+      <input
+        class="input"
+        [attr.maxlength]="limits.headline"
+        [value]="headline()"
+        [class.invalid]="!!showError('headline')"
+        [attr.aria-invalid]="!!showError('headline')"
+        (input)="headline.set(val($event))"
+        (blur)="touch('headline')"
+        placeholder="Stop losing revenue to no-shows"
+      />
+      @if (showError('headline'); as err) {
+        <span class="field-error" role="alert">{{ err }}</span>
+      }
+    </label>
+
+    <label class="field">
+      <span class="pf-label-row">
+        <span class="field-label">Subheadline</span>
+        <span class="pf-count">{{ subheadline().length }}/{{ limits.subheadline }}</span>
+      </span>
+      <textarea
+        class="input"
+        rows="3"
+        [attr.maxlength]="limits.subheadline"
+        [value]="subheadline()"
+        [class.invalid]="!!showError('subheadline')"
+        [attr.aria-invalid]="!!showError('subheadline')"
+        (input)="subheadline.set(val($event))"
+        (blur)="touch('subheadline')"
+      ></textarea>
+      @if (showError('subheadline'); as err) {
+        <span class="field-error" role="alert">{{ err }}</span>
+      }
+    </label>
+
+    <div class="field" role="group" [attr.aria-labelledby]="formId + '-bullets-label'">
+      <span class="pf-label-row">
+        <span class="field-label" [id]="formId + '-bullets-label'">Bullets</span>
+        <span class="pf-count">{{ bullets().length }}/{{ limits.bullets }}</span>
+      </span>
+      @for (bullet of bullets(); track $index) {
+        <div class="pf-bullet">
+          <input
+            class="input"
+            [attr.maxlength]="limits.bullet"
+            [value]="bullet"
+            [attr.aria-label]="'Bullet ' + ($index + 1)"
+            (input)="setBullet($index, val($event))"
+            (blur)="touch('bullets')"
+          />
+          <button
+            type="button"
+            class="icon-btn"
+            [attr.aria-label]="'Remove bullet ' + ($index + 1)"
+            [disabled]="bullets().length === 1 && !bullet"
+            (click)="removeBullet($index)"
+          >
+            <app-icon name="close" [size]="16" />
+          </button>
+        </div>
+      }
+      @if (showError('bullets'); as err) {
+        <span class="field-error" role="alert">{{ err }}</span>
+      }
+      @if (bullets().length < limits.bullets) {
+        <button type="button" class="btn btn-ghost btn-sm pf-add" (click)="addBullet()">
+          <app-icon name="plus" [size]="16" /> Add bullet
+        </button>
+      }
+    </div>
+
+    <label class="field">
+      <span class="pf-label-row">
+        <span class="field-label">Button label</span>
+        <span class="pf-count">{{ ctaLabel().length }}/{{ limits.cta }}</span>
+      </span>
+      <input
+        class="input"
+        [attr.maxlength]="limits.cta"
+        [value]="ctaLabel()"
+        [class.invalid]="!!showError('cta')"
+        [attr.aria-invalid]="!!showError('cta')"
+        (input)="ctaLabel.set(val($event))"
+        (blur)="touch('cta')"
+        placeholder="Join the waitlist"
+      />
+      @if (showError('cta'); as err) {
+        <span class="field-error" role="alert">{{ err }}</span>
+      }
+    </label>
+  </fieldset>
+
+  @if (serverError(); as err) {
+    <div class="fx-alert danger" role="alert">
+      <app-icon name="alert" [size]="18" />
+      <div class="fx-alert-body">{{ err }}</div>
+    </div>
+  }
+
+  <div class="pf-actions">
+    @if (mode() === 'edit') {
+      <button type="button" class="btn btn-ghost" [disabled]="busy()" (click)="cancelled.emit()">Cancel</button>
+    }
+    <button type="submit" class="btn btn-primary" [disabled]="busy()">
+      @if (mode() === 'create') {
+        {{ busy() ? 'Creating…' : 'Create draft' }}
+      } @else {
+        {{ busy() ? 'Saving…' : 'Save changes' }}
+      }
+    </button>
+  </div>
+</form>
