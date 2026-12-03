@@ -1,12 +1,6 @@
 import mongoose from 'mongoose';
 
-const DEFAULT_NICHES = [
-  'Embedded / IoT',
-  'Indian SMBs',
-  'Ed-Tech',
-  'Freelance Designers',
-  'Shopify Merchants',
-];
+const DEFAULT_NICHES = ['Embedded / IoT', 'Indian SMBs', 'Ed-Tech', 'Freelance Designers', 'Shopify Merchants'];
 
 const autoRadarConfigSchema = new mongoose.Schema({
   key: {

@@ -62,7 +62,7 @@ $bp-sm: 640px;
   width: 36px;
   height: 36px;
   border-radius: 10px;
-  background: linear-gradient(135deg, var(--accent-blue), #6D5BFF);
+  background: linear-gradient(135deg, var(--accent-blue), #6d5bff);
   color: #fff;
   flex-shrink: 0;
 
@@ -162,7 +162,9 @@ $bp-sm: 640px;
   text-decoration: none;
   cursor: pointer;
   text-align: left;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
 
   &:hover {
     background: var(--bg-subtle);
@@ -206,7 +208,7 @@ $bp-sm: 640px;
   flex-shrink: 0;
 
   &.on {
-    background: #10B981;
+    background: #10b981;
   }
 
   &.live {
@@ -352,9 +354,9 @@ $bp-sm: 640px;
   animation: toast-in 0.2s ease;
 
   &.toast-success {
-    border-left-color: #10B981;
+    border-left-color: #10b981;
     > app-icon {
-      color: #10B981;
+      color: #10b981;
     }
   }
 

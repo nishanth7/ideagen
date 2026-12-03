@@ -16,10 +16,7 @@ import {
   getProviderCapabilities,
   researchCompetitorsWithProvider,
 } from '../services/aiProviderService.js';
-import {
-  gatherLiveCompetitorSignals,
-  verifyCompetitorProducts,
-} from '../services/competitorResearchService.js';
+import { gatherLiveCompetitorSignals, verifyCompetitorProducts } from '../services/competitorResearchService.js';
 import {
   combineUsage,
   describeFilterStats,
@@ -83,10 +80,7 @@ async function getOrCreateUsageStat() {
 }
 
 async function buildUsageSummary() {
-  const [tracked, tavilyAccount] = await Promise.all([
-    getOrCreateUsageStat(),
-    getTavilyAccountUsage(),
-  ]);
+  const [tracked, tavilyAccount] = await Promise.all([getOrCreateUsageStat(), getTavilyAccountUsage()]);
 
   return {
     tracked: {
@@ -119,9 +113,7 @@ function parseScanRequest(body = {}) {
     niche: typeof body.niche === 'string' ? body.niche.trim().slice(0, 120) : '',
     provider: typeof body.provider === 'string' ? body.provider.trim() : 'auto',
     searchEngine:
-      typeof body.searchEngine === 'string'
-        ? body.searchEngine.trim()
-        : process.env.SEARCH_ENGINE || 'free',
+      typeof body.searchEngine === 'string' ? body.searchEngine.trim() : process.env.SEARCH_ENGINE || 'free',
     researchDepth: body.researchDepth === 'standard' ? 'standard' : 'deep',
   };
 }
@@ -129,9 +121,7 @@ function parseScanRequest(body = {}) {
 function searchEngineLabel(searchEngine, researchDepth) {
   if (searchEngine === 'hybrid') return 'Hybrid Deep (Free Platforms + Tavily Web)';
   if (searchEngine === 'tavily') return 'Tavily Deep Search';
-  return researchDepth === 'deep'
-    ? 'Free Web Deep Radar (6 platforms · 0 credits)'
-    : 'Free Web Radar (0 credits)';
+  return researchDepth === 'deep' ? 'Free Web Deep Radar (6 platforms · 0 credits)' : 'Free Web Radar (0 credits)';
 }
 
 /**
@@ -204,8 +194,7 @@ async function runResearchScan({ niche, provider, searchEngine, researchDepth, s
 
     const caps = getProviderCapabilities();
     const providerLabel =
-      provider === 'antigravity-cli' ||
-      (provider === 'auto' && !caps.gemini.available && caps.antigravityCli.available)
+      provider === 'antigravity-cli' || (provider === 'auto' && !caps.gemini.available && caps.antigravityCli.available)
         ? 'Antigravity CLI (agy)'
         : `Gemini (${caps.gemini.model})`;
 
@@ -282,10 +271,7 @@ async function runResearchScan({ niche, provider, searchEngine, researchDepth, s
       ideas: savedIdeas.map(toClientIdea),
       tavilyResults: savedSearchResults,
       filterStats: finalized.stats,
-      warnings: [
-        ...failedSources.map((s) => `${s.source} failed: ${s.error}`),
-        ...finalized.stats.warnings,
-      ],
+      warnings: [...failedSources.map((s) => `${s.source} failed: ${s.error}`), ...finalized.stats.warnings],
       providerUsed: aiResult.usage?.provider,
       fallbackUsed: Boolean(aiResult.fallbackUsed),
       scanUsage: { tavilyCredits: tavilyCreditsSpent, gemini: aiUsage },
@@ -542,12 +528,9 @@ router.post('/ideas/:id/competitors', async (req, res, next) => {
       return res.status(404).json({ error: 'Idea not found.' });
     }
 
-    const requestedProvider =
-      typeof req.body?.provider === 'string' ? req.body.provider.trim() : 'auto';
+    const requestedProvider = typeof req.body?.provider === 'string' ? req.body.provider.trim() : 'auto';
     const includeTavily =
-      req.body?.includeTavily === true ||
-      req.body?.searchEngine === 'tavily' ||
-      req.body?.searchEngine === 'hybrid';
+      req.body?.includeTavily === true || req.body?.searchEngine === 'tavily' || req.body?.searchEngine === 'hybrid';
 
     const controller = new AbortController();
     res.on('close', () => {
@@ -555,8 +538,10 @@ router.post('/ideas/:id/competitors', async (req, res, next) => {
     });
     const signal = controller.signal;
 
-    const { searchTerm, snippets, platformsSearched, tavilyCreditsUsed } =
-      await gatherLiveCompetitorSignals(idea.toObject(), { includeTavily, signal });
+    const { searchTerm, snippets, platformsSearched, tavilyCreditsUsed } = await gatherLiveCompetitorSignals(
+      idea.toObject(),
+      { includeTavily, signal }
+    );
     const aiResult = await researchCompetitorsWithProvider({
       idea: idea.toObject(),
       competitorSnippets: snippets,
@@ -664,10 +649,7 @@ router.get('/tavily-results', async (req, res, next) => {
     }
 
     const limitNum = Math.min(120, Math.max(1, Number(limit) || 60));
-    const results = await TavilyResult.find(filter)
-      .sort({ createdAt: -1 })
-      .limit(limitNum)
-      .lean();
+    const results = await TavilyResult.find(filter).sort({ createdAt: -1 }).limit(limitNum).lean();
     return res.json({ results });
   } catch (err) {
     return next(err);
@@ -774,10 +756,7 @@ router.get('/one-liners', async (req, res, next) => {
       ];
     }
 
-    const oneLiners = await OneLinerIdea.find(filter)
-      .sort({ viabilityScore: -1, createdAt: -1 })
-      .limit(100)
-      .lean();
+    const oneLiners = await OneLinerIdea.find(filter).sort({ viabilityScore: -1, createdAt: -1 }).limit(100).lean();
 
     return res.json({ oneLiners });
   } catch (err) {
@@ -793,8 +772,7 @@ router.post('/one-liners/generate', async (req, res, next) => {
   try {
     const focus = typeof req.body?.focus === 'string' ? req.body.focus.trim() : '';
     const starredOnly = req.body?.starredOnly === true;
-    const requestedProvider =
-      typeof req.body?.provider === 'string' ? req.body.provider.trim() : 'auto';
+    const requestedProvider = typeof req.body?.provider === 'string' ? req.body.provider.trim() : 'auto';
 
     const ideaFilter = starredOnly ? { isBookmarked: true } : {};
     const ideas = await Idea.find(ideaFilter)
@@ -810,11 +788,7 @@ router.post('/one-liners/generate', async (req, res, next) => {
       });
     }
 
-    const existingOneLiners = await OneLinerIdea.find()
-      .sort({ createdAt: -1 })
-      .limit(40)
-      .select('oneLiner')
-      .lean();
+    const existingOneLiners = await OneLinerIdea.find().sort({ createdAt: -1 }).limit(40).select('oneLiner').lean();
 
     const profile = await loadPreferenceProfile().catch(() => null);
     const result = await distillOneLinerIdeasWithProvider({
@@ -825,10 +799,7 @@ router.post('/one-liners/generate', async (req, res, next) => {
       preferenceGuidance: buildPreferenceGuidance(profile),
     });
 
-    const saved =
-      result.oneLiners.length > 0
-        ? await OneLinerIdea.insertMany(result.oneLiners)
-        : [];
+    const saved = result.oneLiners.length > 0 ? await OneLinerIdea.insertMany(result.oneLiners) : [];
 
     await recordUsage({ geminiUsage: result.usage });
     const usageSummary = await buildUsageSummary();
@@ -870,7 +841,12 @@ router.patch('/one-liners/:id/bookmark', async (req, res, next) => {
       oneLinerId: item._id,
       niche: item.niche,
       industry: item.industry,
-      idea: { niche: item.niche, industry: item.industry, problemSummary: item.oneLiner, targetCustomer: item.targetBuyer },
+      idea: {
+        niche: item.niche,
+        industry: item.industry,
+        problemSummary: item.oneLiner,
+        targetCustomer: item.targetBuyer,
+      },
     });
     return res.json({ oneLiner: item });
   } catch (err) {
@@ -898,7 +874,12 @@ router.delete('/one-liners/:id', async (req, res, next) => {
       oneLinerId: deleted._id,
       niche: deleted.niche,
       industry: deleted.industry,
-      idea: { niche: deleted.niche, industry: deleted.industry, problemSummary: deleted.oneLiner, targetCustomer: deleted.targetBuyer },
+      idea: {
+        niche: deleted.niche,
+        industry: deleted.industry,
+        problemSummary: deleted.oneLiner,
+        targetCustomer: deleted.targetBuyer,
+      },
     });
 
     return res.json({ deletedId: id });
@@ -921,7 +902,7 @@ router.post('/feedback', async (req, res, next) => {
     }
     const idea = await Idea.findById(ideaId).lean();
     if (!idea) return res.status(404).json({ error: 'Idea not found.' });
-    const url = typeof req.body?.url === 'string' && /^https?:///i.test(req.body.url) ? req.body.url : '';
+    const url = typeof req.body?.url === 'string' && /^https?:/; //i.test(req.body.url) ? req.body.url : '';
     await recordFeedback({ type, idea, url });
     return res.status(202).json({ ok: true });
   } catch (err) {

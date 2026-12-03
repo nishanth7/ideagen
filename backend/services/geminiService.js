@@ -10,12 +10,7 @@ import {
   normalizeSimilarProducts,
   normalizeVerificationVerdicts,
 } from './ideaNormalizer.js';
-import {
-  createAbortError,
-  createTimeoutError,
-  withRetry,
-  withTimeoutSignal,
-} from './webFetchUtils.js';
+import { createAbortError, createTimeoutError, withRetry, withTimeoutSignal } from './webFetchUtils.js';
 
 const SCORE = (description) => ({
   type: Type.INTEGER,
@@ -52,7 +47,8 @@ const IDEA_LIST_SCHEMA = {
         type: Type.ARRAY,
         items: { type: Type.STRING },
         maxItems: 3,
-        description: '0 to 3 existing tools or competitors that are NAMED IN THE SNIPPETS. Do not add tools from memory.',
+        description:
+          '0 to 3 existing tools or competitors that are NAMED IN THE SNIPPETS. Do not add tools from memory.',
       },
       ourAdvantageSummary: {
         type: Type.STRING,
@@ -60,7 +56,8 @@ const IDEA_LIST_SCHEMA = {
       },
       revenuePotential: {
         type: Type.STRING,
-        description: 'Realistic solo-founder MRR estimate with simple math (e.g., "$3,000-$6,000 MRR (~100-200 customers x $29/mo)").',
+        description:
+          'Realistic solo-founder MRR estimate with simple math (e.g., "$3,000-$6,000 MRR (~100-200 customers x $29/mo)").',
       },
       painFrequency: SCORE('1-10: how frequently users encounter this problem.'),
       workaroundProof: SCORE('1-10: evidence of manual spreadsheets, Zapier, VAs, or paid workarounds.'),
@@ -167,7 +164,10 @@ const VERIFICATION_SCHEMA = {
     type: Type.OBJECT,
     properties: {
       index: { type: Type.INTEGER, description: 'Index of the idea being judged (as given in the prompt).' },
-      supported: { type: Type.BOOLEAN, description: 'True only if the quoted evidence clearly shows this exact pain point.' },
+      supported: {
+        type: Type.BOOLEAN,
+        description: 'True only if the quoted evidence clearly shows this exact pain point.',
+      },
       confidence: SCORE('1-10 confidence that the evidence supports the idea.'),
       reason: { type: Type.STRING, description: 'One short sentence explaining the verdict.' },
     },
@@ -210,8 +210,7 @@ function usageFrom(response, model) {
   const promptTokens = Number(meta.promptTokenCount) || 0;
   const outputTokens = Number(meta.candidatesTokenCount) || 0;
   const thoughtsTokens = Number(meta.thoughtsTokenCount) || 0;
-  const totalTokens =
-    Number(meta.totalTokenCount) || promptTokens + outputTokens + thoughtsTokens;
+  const totalTokens = Number(meta.totalTokenCount) || promptTokens + outputTokens + thoughtsTokens;
   return { provider: 'gemini', model, promptTokens, outputTokens, thoughtsTokens, totalTokens };
 }
 

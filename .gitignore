@@ -19,3 +19,6 @@ Thumbs.db
 
 # Eval harness output
 backend/eval/reports/
+
+# Claude Code personal overrides
+.claude/settings.local.json

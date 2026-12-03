@@ -6,10 +6,7 @@ import {
   scorePainSignal,
   selectBalancedSnippets,
 } from '../services/freeSearchService.js';
-import {
-  extractIdeasFromCliPayload,
-  extractStructuredFromCliPayload,
-} from '../services/antigravityCliService.js';
+import { extractIdeasFromCliPayload, extractStructuredFromCliPayload } from '../services/antigravityCliService.js';
 import { isRetryableError, withRetry } from '../services/webFetchUtils.js';
 
 describe('relevance filter', () => {
@@ -27,7 +24,9 @@ describe('relevance filter', () => {
 
 describe('scorePainSignal', () => {
   it('scores complaints above marketing copy', () => {
-    const complaint = scorePainSignal('I hate doing this manually in a spreadsheet, wasting 5 hours a week. Is there a tool?');
+    const complaint = scorePainSignal(
+      'I hate doing this manually in a spreadsheet, wasting 5 hours a week. Is there a tool?'
+    );
     const marketing = scorePainSignal('Our software has great pricing and solves every pain.');
     assert.ok(complaint > marketing);
   });
@@ -36,7 +35,11 @@ describe('scorePainSignal', () => {
 describe('selectBalancedSnippets', () => {
   it('keeps platform diversity before filling by score', () => {
     const items = [
-      ...Array.from({ length: 10 }, (_, i) => ({ url: `https://reddit.com/${i}`, platform: 'Reddit', painScore: 20 - i })),
+      ...Array.from({ length: 10 }, (_, i) => ({
+        url: `https://reddit.com/${i}`,
+        platform: 'Reddit',
+        painScore: 20 - i,
+      })),
       { url: 'https://news.ycombinator.com/item?id=1', platform: 'Hacker News', painScore: 1 },
     ];
     const { selected, platformCounts } = selectBalancedSnippets(items, 4);

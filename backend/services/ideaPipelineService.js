@@ -1,9 +1,5 @@
 import { Idea } from '../models/Idea.js';
-import {
-  embedTexts,
-  embeddingsAvailable,
-  verifyIdeasWithProvider,
-} from './aiProviderService.js';
+import { embedTexts, embeddingsAvailable, verifyIdeasWithProvider } from './aiProviderService.js';
 import {
   filterDuplicateIdeas,
   filterSoloQualityIdeas,

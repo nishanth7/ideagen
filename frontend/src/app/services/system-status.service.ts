@@ -1,9 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, NgZone, OnDestroy, inject, signal } from '@angular/core';
-import {
-  StreamConnectionState,
-  SystemMetricsSnapshot,
-} from '../models/system-metrics.model';
+import { StreamConnectionState, SystemMetricsSnapshot } from '../models/system-metrics.model';
 import { getStoredAuthToken } from './auth.interceptor';
 
 const MAX_HISTORY_POINTS = 30;
@@ -158,9 +155,7 @@ export class SystemStatusService implements OnDestroy {
     this.metrics.set(snapshot);
     this.history.update((prev) => {
       const next = [...prev, snapshot];
-      return next.length > MAX_HISTORY_POINTS
-        ? next.slice(next.length - MAX_HISTORY_POINTS)
-        : next;
+      return next.length > MAX_HISTORY_POINTS ? next.slice(next.length - MAX_HISTORY_POINTS) : next;
     });
   }
 }

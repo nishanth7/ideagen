@@ -43,14 +43,10 @@ export async function saveSearchResults(niche, snippets, sourceEngine = 'free') 
 
 export function getSearchEngineCapabilities() {
   const tavilyKey = process.env.TAVILY_API_KEY?.trim();
-  const tavilyAvailable = Boolean(
-    tavilyKey && tavilyKey !== 'your_tavily_api_key_here'
-  );
+  const tavilyAvailable = Boolean(tavilyKey && tavilyKey !== 'your_tavily_api_key_here');
 
   const configured = (process.env.SEARCH_ENGINE || 'free').trim().toLowerCase();
-  const defaultSearchEngine = VALID_SEARCH_ENGINES.has(configured)
-    ? configured
-    : 'free';
+  const defaultSearchEngine = VALID_SEARCH_ENGINES.has(configured) ? configured : 'free';
 
   return {
     defaultSearchEngine,
@@ -75,9 +71,7 @@ export function getSearchEngineCapabilities() {
  * @param {{ searchEngine?: string, researchDepth?: 'deep' | 'standard', signal?: AbortSignal, onQueryComplete?: Function }} [options]
  */
 export async function searchPainPointsWithEngine(niche, options = {}) {
-  const requested = (options.searchEngine || process.env.SEARCH_ENGINE || 'free')
-    .trim()
-    .toLowerCase();
+  const requested = (options.searchEngine || process.env.SEARCH_ENGINE || 'free').trim().toLowerCase();
   const engine = VALID_SEARCH_ENGINES.has(requested) ? requested : 'free';
   const deep = (options.researchDepth || 'deep') !== 'standard';
 
@@ -97,18 +91,13 @@ export async function searchPainPointsWithEngine(niche, options = {}) {
       searchWithTavily(niche, { ...options, onQueryComplete: undefined }),
     ]);
 
-    const freeSnippets =
-      freeOutcome.status === 'fulfilled' ? freeOutcome.value.snippets : [];
-    const tavilySnippets =
-      tavilyOutcome.status === 'fulfilled' ? tavilyOutcome.value.snippets : [];
-    const creditsUsed =
-      tavilyOutcome.status === 'fulfilled' ? tavilyOutcome.value.creditsUsed : 0;
+    const freeSnippets = freeOutcome.status === 'fulfilled' ? freeOutcome.value.snippets : [];
+    const tavilySnippets = tavilyOutcome.status === 'fulfilled' ? tavilyOutcome.value.snippets : [];
+    const creditsUsed = tavilyOutcome.status === 'fulfilled' ? tavilyOutcome.value.creditsUsed : 0;
 
     if (freeSnippets.length === 0 && tavilySnippets.length === 0) {
       throw new Error(
-        freeOutcome.reason?.message ||
-          tavilyOutcome.reason?.message ||
-          'Hybrid deep search returned no results.'
+        freeOutcome.reason?.message || tavilyOutcome.reason?.message || 'Hybrid deep search returned no results.'
       );
     }
 
@@ -124,10 +113,7 @@ export async function searchPainPointsWithEngine(niche, options = {}) {
       });
     }
 
-    const { selected, platformsSearched, platformCounts } = selectBalancedSnippets(
-      merged,
-      deep ? 32 : 16
-    );
+    const { selected, platformsSearched, platformCounts } = selectBalancedSnippets(merged, deep ? 32 : 16);
 
     const sourceStatus = [
       ...(freeOutcome.status === 'fulfilled'

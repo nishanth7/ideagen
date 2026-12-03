@@ -20,15 +20,26 @@ import { WorkspaceStore } from '../services/workspace.store';
                 @if (p.active) {
                   Ideas are scored for fit, scans follow your preferences and Auto-Radar favours markets you like.
                 } @else {
-                  Star or delete {{ p.labels.minNeeded - p.labels.positives - p.labels.negatives }} more idea(s) to switch on personal ranking.
+                  Star or delete {{ p.labels.minNeeded - p.labels.positives - p.labels.negatives }} more idea(s) to
+                  switch on personal ranking.
                 }
               </p>
             </div>
             <div class="banner-actions">
-              <button type="button" class="btn btn-outline btn-sm" [disabled]="ws.learningBusy()" (click)="ws.recomputeLearning()">
+              <button
+                type="button"
+                class="btn btn-outline btn-sm"
+                [disabled]="ws.learningBusy()"
+                (click)="ws.recomputeLearning()"
+              >
                 <app-icon name="refresh" [size]="15" /> Recompute
               </button>
-              <button type="button" class="btn btn-ghost btn-sm" [disabled]="ws.learningBusy()" (click)="ws.resetLearning()">
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm"
+                [disabled]="ws.learningBusy()"
+                (click)="ws.resetLearning()"
+              >
                 Reset
               </button>
             </div>
@@ -44,22 +55,30 @@ import { WorkspaceStore } from '../services/workspace.store';
 
         <section class="kpi-grid">
           <div class="card kpi">
-            <div class="kpi-top"><span>Stars</span><span class="kpi-icon amber"><app-icon name="star" [size]="18" /></span></div>
+            <div class="kpi-top">
+              <span>Stars</span><span class="kpi-icon amber"><app-icon name="star" [size]="18" /></span>
+            </div>
             <span class="kpi-value">{{ p.labels.positives }}</span>
             <span class="kpi-sub">"More like this"</span>
           </div>
           <div class="card kpi">
-            <div class="kpi-top"><span>Deletes learned</span><span class="kpi-icon"><app-icon name="trash" [size]="18" /></span></div>
+            <div class="kpi-top">
+              <span>Deletes learned</span><span class="kpi-icon"><app-icon name="trash" [size]="18" /></span>
+            </div>
             <span class="kpi-value">{{ p.labels.negatives }}</span>
             <span class="kpi-sub">"Less like this"</span>
           </div>
           <div class="card kpi">
-            <div class="kpi-top"><span>Actions logged</span><span class="kpi-icon green"><app-icon name="history" [size]="18" /></span></div>
+            <div class="kpi-top">
+              <span>Actions logged</span><span class="kpi-icon green"><app-icon name="history" [size]="18" /></span>
+            </div>
             <span class="kpi-value">{{ p.eventsCount }}</span>
             <span class="kpi-sub">Scans, opens, clicks</span>
           </div>
           <div class="card kpi">
-            <div class="kpi-top"><span>Ideas scored</span><span class="kpi-icon violet"><app-icon name="sparkles" [size]="18" /></span></div>
+            <div class="kpi-top">
+              <span>Ideas scored</span><span class="kpi-icon violet"><app-icon name="sparkles" [size]="18" /></span>
+            </div>
             <span class="kpi-value">{{ p.personalizedIdeas }}</span>
             <span class="kpi-sub">With a fit score</span>
           </div>
@@ -129,13 +148,23 @@ import { WorkspaceStore } from '../services/workspace.store';
           @if (p.rules.length || p.adapt.minSolo || p.adapt.minEvidence) {
             <div class="list">
               @for (rule of p.rules; track rule) {
-                <div class="list-item rule"><app-icon name="check" [size]="16" /><span>{{ rule }}</span></div>
+                <div class="list-item rule">
+                  <app-icon name="check" [size]="16" /><span>{{ rule }}</span>
+                </div>
               }
               @if (p.adapt.minSolo) {
-                <div class="list-item rule"><app-icon name="filter" [size]="16" /><span>Minimum solo-buildability raised to {{ p.adapt.minSolo }}/10.</span></div>
+                <div class="list-item rule">
+                  <app-icon name="filter" [size]="16" /><span
+                    >Minimum solo-buildability raised to {{ p.adapt.minSolo }}/10.</span
+                  >
+                </div>
               }
               @if (p.adapt.minEvidence) {
-                <div class="list-item rule"><app-icon name="filter" [size]="16" /><span>Minimum evidence score raised to {{ p.adapt.minEvidence }}/10.</span></div>
+                <div class="list-item rule">
+                  <app-icon name="filter" [size]="16" /><span
+                    >Minimum evidence score raised to {{ p.adapt.minEvidence }}/10.</span
+                  >
+                </div>
               }
             </div>
           } @else {
@@ -153,7 +182,10 @@ import { WorkspaceStore } from '../services/workspace.store';
         <div class="card-header"><h2>How learning works</h2></div>
         <div class="card-content how">
           <div><strong>Star</strong><span>Strong "more like this" for the idea's market, scores and topic.</span></div>
-          <div><strong>Delete with a reason</strong><span>"Less like this". The idea never comes back, and reasons tune the rules.</span></div>
+          <div>
+            <strong>Delete with a reason</strong
+            ><span>"Less like this". The idea never comes back, and reasons tune the rules.</span>
+          </div>
           <div><strong>Scan a niche</strong><span>Shows interest in that market.</span></div>
           <div><strong>Open details, click sources</strong><span>Small interest signals.</span></div>
         </div>

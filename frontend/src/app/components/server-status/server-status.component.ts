@@ -1,13 +1,5 @@
 import { CommonModule } from '@angular/common';
-import {
-  Component,
-  EventEmitter,
-  Input,
-  OnInit,
-  Output,
-  computed,
-  inject,
-} from '@angular/core';
+import { Component, EventEmitter, Input, OnInit, Output, computed, inject } from '@angular/core';
 import { SystemStatusService } from '../../services/system-status.service';
 
 export type ServerStatusViewMode = 'pill' | 'panel';

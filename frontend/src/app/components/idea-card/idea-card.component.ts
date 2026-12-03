@@ -51,10 +51,7 @@ export class IdeaCardComponent {
   }
 
   get hasDetails(): boolean {
-    return (
-      this.hasScorecard ||
-      (this.idea.evidenceQuotes?.length ?? 0) > 0
-    );
+    return this.hasScorecard || (this.idea.evidenceQuotes?.length ?? 0) > 0;
   }
 
   get scoreClass(): string {

@@ -37,32 +37,26 @@ export interface Toast {
 export class WorkspaceStore {
   private readonly api = inject(IdeaService);
 
-  readonly quickNiches = [
-    'Embedded / IoT',
-    'Indian SMBs',
-    'Ed-Tech',
-    'Freelance Designers',
-    'Shopify Merchants',
-  ];
+  readonly quickNiches = ['Embedded / IoT', 'Indian SMBs', 'Ed-Tech', 'Freelance Designers', 'Shopify Merchants'];
 
-  readonly searchEngineOptions: Array<{ id: SearchEngineChoice; label: string; hint: string }> = [
+  readonly searchEngineOptions: { id: SearchEngineChoice; label: string; hint: string }[] = [
     { id: 'free', label: 'Free Web', hint: '8 platforms · 0 credits' },
     { id: 'tavily', label: 'Tavily', hint: 'Web + G2/Capterra' },
     { id: 'hybrid', label: 'Hybrid', hint: 'Free platforms + Tavily' },
   ];
 
-  readonly researchDepthOptions: Array<{ id: ResearchDepthChoice; label: string; hint: string }> = [
+  readonly researchDepthOptions: { id: ResearchDepthChoice; label: string; hint: string }[] = [
     { id: 'deep', label: 'Deep', hint: 'Replies + up to 28 signals' },
     { id: 'standard', label: 'Fast', hint: 'Core sources · ~14 signals' },
   ];
 
-  readonly providerOptions: Array<{ id: AiProviderChoice; label: string }> = [
+  readonly providerOptions: { id: AiProviderChoice; label: string }[] = [
     { id: 'auto', label: 'Auto (fallback)' },
     { id: 'gemini', label: 'Gemini API' },
     { id: 'antigravity-cli', label: 'Antigravity CLI' },
   ];
 
-  readonly intervalOptions: Array<{ minutes: number; label: string }> = [
+  readonly intervalOptions: { minutes: number; label: string }[] = [
     { minutes: 15, label: '15m' },
     { minutes: 60, label: '1h' },
     { minutes: 360, label: '6h' },
@@ -563,7 +557,11 @@ export class WorkspaceStore {
   }
 
   resetLearning(): void {
-    if (!confirm('Forget everything the app learned from your stars, deletes and searches? Deleted ideas will still not be regenerated.')) {
+    if (
+      !confirm(
+        'Forget everything the app learned from your stars, deletes and searches? Deleted ideas will still not be regenerated.'
+      )
+    ) {
       return;
     }
     this.learningBusy.set(true);
@@ -722,7 +720,9 @@ export class WorkspaceStore {
           const warn = res.warnings?.length ? ` ⚠ ${res.warnings.join(' · ')}` : '';
           const summary = `Found ${res.ideas.length} evidence-backed ideas from ${res.snippetsAnalyzed} live signals${plat}${via}.${filteredNote}${warn}`;
           this.lastScanSummary.set(summary);
-          this.notify(`Scan for "${res.niche}" finished: ${res.ideas.length} new idea${res.ideas.length === 1 ? '' : 's'}.`);
+          this.notify(
+            `Scan for "${res.niche}" finished: ${res.ideas.length} new idea${res.ideas.length === 1 ? '' : 's'}.`
+          );
           this.loadPreferences();
         },
         onError: (message) => {
@@ -943,12 +943,10 @@ export class WorkspaceStore {
   removeWatchlistNiche(niche: string): void {
     const current = this.autoRadar()?.niches ?? [];
     if (current.length <= 1) return;
-    this.api
-      .updateAutoRadarConfig({ niches: current.filter((n) => n !== niche), runImmediately: false })
-      .subscribe({
-        next: (status) => this.applyAutoRadarStatus(status),
-        error: (err) => this.error(err, 'Failed to remove niche from the watchlist.'),
-      });
+    this.api.updateAutoRadarConfig({ niches: current.filter((n) => n !== niche), runImmediately: false }).subscribe({
+      next: (status) => this.applyAutoRadarStatus(status),
+      error: (err) => this.error(err, 'Failed to remove niche from the watchlist.'),
+    });
   }
 
   runAutoRadarNow(): void {
@@ -960,8 +958,7 @@ export class WorkspaceStore {
 
   private applyAutoRadarStatus(status: AutoRadarStatus): void {
     this.autoRadar.set(status);
-    const finishedRun =
-      status.runsCompleted > this.lastKnownAutoRuns || (this.wasAutoRunning && !status.isRunningNow);
+    const finishedRun = status.runsCompleted > this.lastKnownAutoRuns || (this.wasAutoRunning && !status.isRunningNow);
     this.lastKnownAutoRuns = status.runsCompleted;
     this.wasAutoRunning = status.isRunningNow;
 

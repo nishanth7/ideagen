@@ -26,10 +26,7 @@ import {
   ToggleBookmarkResponse,
   UsageSummary,
 } from '../models/idea.model';
-import {
-  AUTH_TOKEN_STORAGE_KEY,
-  getStoredAuthToken,
-} from './auth.interceptor';
+import { AUTH_TOKEN_STORAGE_KEY, getStoredAuthToken } from './auth.interceptor';
 
 export interface StreamResearchCallbacks {
   onProgress: (event: ScanProgressEvent) => void;
@@ -106,16 +103,11 @@ export class IdeaService {
 
   deleteLowScoreIdeas(maxScore = 6): Observable<{ deletedCount: number }> {
     const params = new HttpParams().set('maxScore', String(maxScore));
-    return this.http.delete<{ deletedCount: number }>(
-      `${this.apiUrl}/ideas/bulk/low-score`,
-      { params }
-    );
+    return this.http.delete<{ deletedCount: number }>(`${this.apiUrl}/ideas/bulk/low-score`, { params });
   }
 
   deleteUnstarredIdeas(): Observable<{ deletedCount: number }> {
-    return this.http.delete<{ deletedCount: number }>(
-      `${this.apiUrl}/ideas/bulk/unstarred`
-    );
+    return this.http.delete<{ deletedCount: number }>(`${this.apiUrl}/ideas/bulk/unstarred`);
   }
 
   getUsage(): Observable<UsageSummary> {
@@ -136,9 +128,7 @@ export class IdeaService {
   }
 
   deleteTavilyResult(id: string): Observable<DeleteIdeaResponse> {
-    return this.http.delete<DeleteIdeaResponse>(
-      `${this.apiUrl}/tavily-results/${id}`
-    );
+    return this.http.delete<DeleteIdeaResponse>(`${this.apiUrl}/tavily-results/${id}`);
   }
 
   getAutoRadarStatus(): Observable<AutoRadarStatus> {
@@ -147,10 +137,7 @@ export class IdeaService {
 
   getAutoRadarHistory(limit = 20): Observable<AutoRadarHistoryResponse> {
     const params = new HttpParams().set('limit', String(limit));
-    return this.http.get<AutoRadarHistoryResponse>(
-      `${this.apiUrl}/auto-radar/history`,
-      { params }
-    );
+    return this.http.get<AutoRadarHistoryResponse>(`${this.apiUrl}/auto-radar/history`, { params });
   }
 
   updateAutoRadarConfig(payload: {
@@ -288,10 +275,7 @@ export class IdeaService {
   }
 
   toggleBookmark(id: string): Observable<ToggleBookmarkResponse> {
-    return this.http.patch<ToggleBookmarkResponse>(
-      `${this.apiUrl}/ideas/${id}/bookmark`,
-      {}
-    );
+    return this.http.patch<ToggleBookmarkResponse>(`${this.apiUrl}/ideas/${id}/bookmark`, {});
   }
 
   deleteIdea(id: string, reason: DeleteReason | null = null): Observable<DeleteIdeaResponse> {
@@ -321,10 +305,10 @@ export class IdeaService {
     provider: AiProviderChoice = 'auto',
     searchEngine: SearchEngineChoice = 'free'
   ): Observable<ResearchCompetitorsResponse> {
-    return this.http.post<ResearchCompetitorsResponse>(
-      `${this.apiUrl}/ideas/${id}/competitors`,
-      { provider, searchEngine }
-    );
+    return this.http.post<ResearchCompetitorsResponse>(`${this.apiUrl}/ideas/${id}/competitors`, {
+      provider,
+      searchEngine,
+    });
   }
 
   getOneLiners(options?: { q?: string; bookmarked?: boolean }): Observable<OneLinersResponse> {
@@ -343,17 +327,11 @@ export class IdeaService {
     starredOnly?: boolean;
     provider?: AiProviderChoice;
   }): Observable<GenerateOneLinersResponse> {
-    return this.http.post<GenerateOneLinersResponse>(
-      `${this.apiUrl}/one-liners/generate`,
-      payload
-    );
+    return this.http.post<GenerateOneLinersResponse>(`${this.apiUrl}/one-liners/generate`, payload);
   }
 
   toggleOneLinerBookmark(id: string): Observable<{ oneLiner: OneLinerIdea }> {
-    return this.http.patch<{ oneLiner: OneLinerIdea }>(
-      `${this.apiUrl}/one-liners/${id}/bookmark`,
-      {}
-    );
+    return this.http.patch<{ oneLiner: OneLinerIdea }>(`${this.apiUrl}/one-liners/${id}/bookmark`, {});
   }
 
   deleteOneLiner(id: string): Observable<DeleteIdeaResponse> {

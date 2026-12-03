@@ -100,8 +100,6 @@
       }
     }
   },
-  "required": [
-    "ideas"
-  ],
+  "required": ["ideas"],
   "additionalProperties": false
 }

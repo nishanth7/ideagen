@@ -19,7 +19,7 @@ describe('AppComponent (shell)', () => {
   function flushBootstrap(): void {
     httpMock.expectOne('/api/auth/status').flush({ authRequired: false, authenticated: true });
     // Answer the remaining workspace requests with minimal, well-formed payloads.
-    const replies: Array<[RegExp, object | null]> = [
+    const replies: [RegExp, object | null][] = [
       [/\/api\/ideas/, { ideas: [], total: 0, starredTotal: 0, page: 1, hasMore: false }],
       [/\/api\/one-liners/, { oneLiners: [] }],
       [/\/api\/tavily-results/, { results: [] }],

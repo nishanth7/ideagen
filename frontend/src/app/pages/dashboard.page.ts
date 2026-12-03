@@ -13,22 +13,30 @@ import { WorkspaceStore } from '../services/workspace.store';
     <div class="page">
       <section class="kpi-grid" aria-label="Key numbers">
         <a class="card kpi" routerLink="/ideas">
-          <div class="kpi-top"><span>Ideas in vault</span><span class="kpi-icon"><app-icon name="bulb" [size]="18" /></span></div>
+          <div class="kpi-top">
+            <span>Ideas in vault</span><span class="kpi-icon"><app-icon name="bulb" [size]="18" /></span>
+          </div>
           <span class="kpi-value">{{ ws.allIdeasCount() | number }}</span>
           <span class="kpi-sub">Evidence-backed opportunities</span>
         </a>
         <a class="card kpi" routerLink="/starred">
-          <div class="kpi-top"><span>Starred</span><span class="kpi-icon amber"><app-icon name="star" [size]="18" /></span></div>
+          <div class="kpi-top">
+            <span>Starred</span><span class="kpi-icon amber"><app-icon name="star" [size]="18" /></span>
+          </div>
           <span class="kpi-value">{{ ws.starredTotalCount() | number }}</span>
           <span class="kpi-sub">Your shortlist</span>
         </a>
         <a class="card kpi" routerLink="/signals">
-          <div class="kpi-top"><span>Signals captured</span><span class="kpi-icon green"><app-icon name="signals" [size]="18" /></span></div>
+          <div class="kpi-top">
+            <span>Signals captured</span><span class="kpi-icon green"><app-icon name="signals" [size]="18" /></span>
+          </div>
           <span class="kpi-value">{{ ws.tavilyResults().length | number }}</span>
           <span class="kpi-sub">Threads & reviews analysed</span>
         </a>
         <a class="card kpi" routerLink="/settings">
-          <div class="kpi-top"><span>AI tokens used</span><span class="kpi-icon violet"><app-icon name="chip" [size]="18" /></span></div>
+          <div class="kpi-top">
+            <span>AI tokens used</span><span class="kpi-icon violet"><app-icon name="chip" [size]="18" /></span>
+          </div>
           <span class="kpi-value">{{ compact(ws.usageSummary()?.tracked?.geminiTotalTokensTotal ?? 0) }}</span>
           <span class="kpi-sub">{{ ws.usageSummary()?.tracked?.tavilyCreditsTotal ?? 0 }} Tavily credits</span>
         </a>
@@ -66,7 +74,12 @@ import { WorkspaceStore } from '../services/workspace.store';
             </form>
             <div class="card-content chip-row quick-chips">
               @for (chip of ws.quickNiches; track chip) {
-                <button type="button" class="chip clickable" [disabled]="ws.isScanning()" (click)="niche.set(chip); scan()">
+                <button
+                  type="button"
+                  class="chip clickable"
+                  [disabled]="ws.isScanning()"
+                  (click)="niche.set(chip); scan()"
+                >
                   {{ chip }}
                 </button>
               }
@@ -78,7 +91,11 @@ import { WorkspaceStore } from '../services/workspace.store';
               <div>
                 <h2>{{ ws.preferences()?.active ? 'Top picks for you' : 'Highest-scoring ideas' }}</h2>
                 <p>
-                  {{ ws.preferences()?.active ? 'Ranked by your personal fit' : 'Star or delete a few ideas to personalise this list' }}
+                  {{
+                    ws.preferences()?.active
+                      ? 'Ranked by your personal fit'
+                      : 'Star or delete a few ideas to personalise this list'
+                  }}
                 </p>
               </div>
               <a class="btn btn-ghost btn-sm" routerLink="/ideas">View all <app-icon name="arrow" [size]="16" /></a>
@@ -102,7 +119,9 @@ import { WorkspaceStore } from '../services/workspace.store';
                       <span>{{ idea.industry || idea.niche }}</span>
                     </div>
                     @if (idea.personalFit !== null && idea.personalFit !== undefined) {
-                      <span class="badge info" [title]="(idea.personalFitReasons || []).join('; ')">Fit {{ idea.personalFit }}%</span>
+                      <span class="badge info" [title]="(idea.personalFitReasons || []).join('; ')"
+                        >Fit {{ idea.personalFit }}%</span
+                      >
                     }
                     <button
                       type="button"
@@ -271,7 +290,9 @@ export class DashboardPage implements OnInit {
     if (!ar) return 'Scheduled discovery';
     if (ar.isRunningNow) return `Scanning "${ar.currentRunningNiche}"…`;
     if (ar.enabled) {
-      return ar.discoveryMode === 'watchlist' ? `Next: ${ar.nextNiche}` : `AI picks a fresh niche every ${ar.intervalMinutes} min`;
+      return ar.discoveryMode === 'watchlist'
+        ? `Next: ${ar.nextNiche}`
+        : `AI picks a fresh niche every ${ar.intervalMinutes} min`;
     }
     return 'Off. Switch on for hands-off discovery.';
   }

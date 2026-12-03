@@ -30,7 +30,7 @@ function getSigningSecret() {
     warnedEphemeral = true;
     console.warn(
       '[auth] AUTH_SECRET is not set: using a random secret, so logins reset whenever the server restarts. ' +
-        'Set AUTH_SECRET in backend/.env (e.g. output of: node -e "console.log(require(\'crypto\').randomBytes(32).toString(\'hex\'))").'
+        "Set AUTH_SECRET in backend/.env (e.g. output of: node -e \"console.log(require('crypto').randomBytes(32).toString('hex'))\")."
     );
   }
   return ephemeralSecret;
@@ -57,9 +57,7 @@ function sign(payloadB64) {
 
 export function createAuthToken({ scope = 'api', ttlMs } = {}) {
   const ttl = ttlMs ?? (scope === 'stream' ? STREAM_TOKEN_TTL_MS : API_TOKEN_TTL_MS);
-  const payload = Buffer.from(
-    JSON.stringify({ sub: 'owner', scope, exp: Date.now() + ttl })
-  ).toString('base64url');
+  const payload = Buffer.from(JSON.stringify({ sub: 'owner', scope, exp: Date.now() + ttl })).toString('base64url');
   return `${payload}.${sign(payload)}`;
 }
 
