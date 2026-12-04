@@ -56,13 +56,6 @@ export class WorkspaceStore {
     { id: 'antigravity-cli', label: 'Antigravity CLI' },
   ];
 
-  readonly intervalOptions: { minutes: number; label: string }[] = [
-    { minutes: 15, label: '15m' },
-    { minutes: 60, label: '1h' },
-    { minutes: 360, label: '6h' },
-    { minutes: 1440, label: '24h' },
-  ];
-
   readonly scoreFilterOptions = [
     { value: 0, label: 'Any score' },
     { value: 7, label: '7+' },
@@ -896,8 +889,8 @@ export class WorkspaceStore {
           this.notify(
             status.enabled
               ? status.discoveryMode === 'ai-dynamic'
-                ? `Auto-Radar on: AI discovers live niches every ${status.intervalMinutes} min.`
-                : `Auto-Radar on: scanning "${status.nextNiche}" every ${status.intervalMinutes} min.`
+                ? 'Auto-Radar on: AI discovers live niches continuously.'
+                : `Auto-Radar on: scanning the watchlist continuously, starting with "${status.nextNiche}".`
               : 'Auto-Radar paused.',
             status.enabled ? 'success' : 'info'
           );
@@ -913,13 +906,6 @@ export class WorkspaceStore {
     this.api.updateAutoRadarConfig({ discoveryMode: mode, runImmediately: false }).subscribe({
       next: (status) => this.applyAutoRadarStatus(status),
       error: (err) => this.error(err, 'Failed to switch discovery mode.'),
-    });
-  }
-
-  selectInterval(minutes: number): void {
-    this.api.updateAutoRadarConfig({ intervalMinutes: minutes, runImmediately: false }).subscribe({
-      next: (status) => this.applyAutoRadarStatus(status),
-      error: (err) => this.error(err, 'Failed to update scan interval.'),
     });
   }
 

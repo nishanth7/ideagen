@@ -195,9 +195,14 @@ export function cosineSimilarity(a = [], b = []) {
   return na === 0 || nb === 0 ? 0 : dot / (Math.sqrt(na) * Math.sqrt(nb));
 }
 
+// Calibrated on the vault with gemini-embedding-001: unrelated ideas score a
+// median ~0.87 (p95 ~0.90) because they share the same "who / problem / product"
+// shape, while true rewrites of one idea score >= 0.94. 0.88 dropped most new ideas.
+export const DEFAULT_SEMANTIC_DUP_THRESHOLD = 0.94;
+
 export function getSemanticDuplicateThreshold() {
   const raw = Number(process.env.SEMANTIC_DUP_THRESHOLD);
-  return Number.isFinite(raw) && raw > 0 && raw < 1 ? raw : 0.88;
+  return Number.isFinite(raw) && raw > 0 && raw < 1 ? raw : DEFAULT_SEMANTIC_DUP_THRESHOLD;
 }
 
 /**
@@ -206,7 +211,11 @@ export function getSemanticDuplicateThreshold() {
  * candidate already accepted in this batch.
  * @returns {{ keepIndexes: number[], duplicateIndexes: number[], maxSimilarities: number[] }}
  */
-export function selectSemanticallyUnique(candidateVectors = [], existingVectors = [], threshold = 0.88) {
+export function selectSemanticallyUnique(
+  candidateVectors = [],
+  existingVectors = [],
+  threshold = DEFAULT_SEMANTIC_DUP_THRESHOLD
+) {
   const keepIndexes = [];
   const duplicateIndexes = [];
   const maxSimilarities = [];

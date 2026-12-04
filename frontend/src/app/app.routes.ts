@@ -64,7 +64,7 @@ export const routes: Routes = [
   {
     path: 'auto-radar',
     title: 'Auto-Radar · PainPoint Radar',
-    data: { title: 'Auto-Radar', subtitle: 'Scheduled, hands-off discovery' },
+    data: { title: 'Auto-Radar', subtitle: 'Continuous, hands-off discovery' },
     loadComponent: () => import('./pages/auto-radar.page').then((m) => m.AutoRadarPage),
   },
   {

@@ -1,4 +1,10 @@
 import { matchSubredditsForNiche } from './industryCatalog.js';
+import {
+  fetchRedditThreadComments,
+  redditSourceLabel,
+  searchRedditComments,
+  searchRedditPosts,
+} from './redditSourceService.js';
 import { mineAppStoreLowStarReviews, mineWordPressPluginGaps } from './reviewMinerService.js';
 import {
   createAbortError,
@@ -191,12 +197,63 @@ export function isRelevantToNiche(text, niche) {
   return hits >= needed;
 }
 
-function simplifySearchQuery(niche, maxWords = 3) {
-  const words = String(niche || '')
+// Below this many threads, a second pass runs with a broader query.
+const MIN_SNIPPETS_BEFORE_BROADEN = 8;
+
+// Filler words that make keyword search worse ("inventory reconciliation for" ...).
+const QUERY_FILLER_WORDS = new Set([
+  'a',
+  'an',
+  'and',
+  'at',
+  'by',
+  'for',
+  'from',
+  'in',
+  'of',
+  'on',
+  'or',
+  'the',
+  'to',
+  'with',
+  'via',
+  'using',
+]);
+
+function meaningfulWords(niche) {
+  return String(niche || '')
     .trim()
     .split(/\s+/)
-    .filter((w) => w.length >= 2);
-  return words.slice(0, maxWords).join(' ');
+    .map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
+    .filter((w) => w.length >= 2 && !QUERY_FILLER_WORDS.has(w.toLowerCase()));
+}
+
+/**
+ * Keyword query for the free APIs: up to `maxWords` meaningful words of the niche.
+ */
+export function simplifySearchQuery(niche, maxWords = 3) {
+  const words = meaningfulWords(niche);
+  return (
+    words.length > 0
+      ? words
+      : String(niche || '')
+          .trim()
+          .split(/\s+/)
+  )
+    .slice(0, maxWords)
+    .join(' ');
+}
+
+/**
+ * Broader fallback query used when the first pass finds too little: the last
+ * two meaningful words (usually the core task, e.g. "studio instructor payroll"
+ * -> "instructor payroll"). Null when it would not differ from the main query.
+ */
+export function broaderSearchQuery(niche) {
+  const words = meaningfulWords(niche);
+  if (words.length < 3) return null;
+  const broad = words.slice(-2).join(' ');
+  return broad.toLowerCase() === simplifySearchQuery(niche).toLowerCase() ? null : broad;
 }
 
 function pushRedditPost(items, post, queryLabel, { bonusScore = 0, niche, community = false }) {
@@ -239,41 +296,47 @@ function pushRedditPost(items, post, queryLabel, { bonusScore = 0, niche, commun
   });
 }
 
-async function searchRedditViaPullPush(niche, subreddits, signal, deep = true) {
-  const clean = simplifySearchQuery(niche);
-  const encodedNiche = encodeURIComponent(clean);
-  const altQuery = encodeURIComponent(`${clean} alternative`);
-  const after = recencyCutoffEpochSeconds();
+async function searchReddit(niche, subreddits, signal, deep = true, queryOverride = null) {
+  const clean = queryOverride || simplifySearchQuery(niche);
+  const afterEpoch = recencyCutoffEpochSeconds();
 
   const requests = [
-    fetchJsonSafe(
-      `https://api.pullpush.io/reddit/search/submission/?q=${encodedNiche}&after=${after}&size=${deep ? 25 : 12}`,
-      { signal }
-    ).then((data) => ({ kind: 'sub', label: `Reddit: ${clean}`, data })),
-    fetchJsonSafe(
-      `https://api.pullpush.io/reddit/search/comment/?q=${encodedNiche}&after=${after}&size=${deep ? 25 : 12}`,
-      { signal }
-    ).then((data) => ({ kind: 'comment', label: `Reddit Comments: ${clean}`, data })),
+    searchRedditPosts({ query: clean, size: deep ? 25 : 12, afterEpoch, signal }).then((data) => ({
+      kind: 'sub',
+      label: `Reddit: ${clean}`,
+      data,
+    })),
+    searchRedditComments({ query: clean, size: deep ? 25 : 12, afterEpoch, signal }).then((data) => ({
+      kind: 'comment',
+      label: `Reddit Comments: ${clean}`,
+      data,
+    })),
   ];
 
   if (deep) {
     requests.push(
-      fetchJsonSafe(`https://api.pullpush.io/reddit/search/submission/?q=${altQuery}&after=${after}&size=12`, {
-        signal,
-      }).then((data) => ({ kind: 'sub', label: `Reddit Alternatives: ${clean}`, bonus: 2, data }))
+      searchRedditPosts({ query: `${clean} alternative`, size: 12, afterEpoch, signal }).then((data) => ({
+        kind: 'sub',
+        label: `Reddit Alternatives: ${clean}`,
+        bonus: 2,
+        data,
+      }))
     );
   }
 
   const painTerms = ['spreadsheet', 'frustrating', 'manually', 'is there a tool', 'too expensive'];
-  const maxSubs = deep ? Math.min(subreddits.length, 4) : Math.min(subreddits.length, 2);
+  const maxSubs = queryOverride ? 0 : deep ? Math.min(subreddits.length, 4) : Math.min(subreddits.length, 2);
   for (let i = 0; i < maxSubs; i++) {
     const sub = subreddits[i];
     const term = painTerms[i % painTerms.length];
     requests.push(
-      fetchJsonSafe(
-        `https://api.pullpush.io/reddit/search/submission/?subreddit=${encodeURIComponent(sub)}&q=${encodeURIComponent(term)}&after=${after}&size=8`,
-        { signal }
-      ).then((data) => ({ kind: 'sub', label: `r/${sub} (${term})`, bonus: 6, community: true, data }))
+      searchRedditPosts({ query: term, subreddit: sub, size: 8, afterEpoch, signal }).then((data) => ({
+        kind: 'sub',
+        label: `r/${sub} (${term})`,
+        bonus: 6,
+        community: true,
+        data,
+      }))
     );
   }
 
@@ -287,7 +350,7 @@ async function searchRedditViaPullPush(niche, subreddits, signal, deep = true) {
   for (const res of settled) {
     if (res.status !== 'fulfilled') continue;
     const { kind, label, bonus = 0, community = false, data } = res.value;
-    const list = Array.isArray(data?.data) ? data.data : [];
+    const list = Array.isArray(data) ? data : [];
 
     if (kind === 'sub') {
       for (const post of list) {
@@ -322,8 +385,8 @@ async function searchRedditViaPullPush(niche, subreddits, signal, deep = true) {
   return items;
 }
 
-async function searchHackerNews(niche, signal, deep = true) {
-  const clean = simplifySearchQuery(niche);
+async function searchHackerNews(niche, signal, deep = true, queryOverride = null) {
+  const clean = queryOverride || simplifySearchQuery(niche);
   const recency = `numericFilters=${encodeURIComponent(`created_at_i>${recencyCutoffEpochSeconds()}`)}`;
   const requests = [
     fetchJsonSafe(
@@ -386,8 +449,8 @@ async function searchHackerNews(niche, signal, deep = true) {
   return items;
 }
 
-async function searchStackExchangeNetwork(niche, signal, deep = true) {
-  const clean = simplifySearchQuery(niche);
+async function searchStackExchangeNetwork(niche, signal, deep = true, queryOverride = null) {
+  const clean = queryOverride || simplifySearchQuery(niche);
   const seQuery = encodeURIComponent(clean);
   const fromdate = recencyCutoffEpochSeconds();
   const sites = deep
@@ -501,11 +564,8 @@ async function drillDownTopDiscussionComments(items, signal) {
 
   const tasks = [
     ...topReddit.map((item) =>
-      fetchJsonSafe(
-        `https://api.pullpush.io/reddit/search/comment/?link_id=${encodeURIComponent(item.redditPostId)}&size=8`,
-        { signal, timeoutMs: 7000 }
-      )
-        .then((data) => ({ item, comments: data?.data || [], kind: 'reddit' }))
+      fetchRedditThreadComments(item.redditPostId, { size: 8, signal })
+        .then((comments) => ({ item, comments, kind: 'reddit' }))
         .catch(() => null)
     ),
     ...topHn.map((item) =>
@@ -639,8 +699,8 @@ export async function searchPainPointsFree(niche, options = {}) {
 
   const sources = [
     {
-      label: 'Reddit (PullPush)',
-      fn: () => searchRedditViaPullPush(niche, matchedSubs, signal, deep),
+      label: redditSourceLabel(),
+      fn: () => searchReddit(niche, matchedSubs, signal, deep),
     },
     {
       label: 'Hacker News',
@@ -668,44 +728,73 @@ export async function searchPainPointsFree(niche, options = {}) {
   const seenUrls = new Set();
   const sourceStatus = [];
   let completed = 0;
-  const totalSteps = sources.length + (deep ? 1 : 0);
+  let totalSteps = sources.length + (deep ? 1 : 0);
 
-  await Promise.allSettled(
-    sources.map(async (source) => {
-      let added = 0;
-      try {
-        const found = await source.fn();
-        for (const item of found) {
-          if (!item.url || seenUrls.has(item.url)) continue;
-          seenUrls.add(item.url);
-          allItems.push(item);
-          added += 1;
-        }
-        sourceStatus.push({ source: source.label, ok: true, count: added, error: null });
-      } catch (err) {
-        if (err?.name === 'AbortError' || signal?.aborted) {
-          throw err;
-        }
-        sourceStatus.push({
-          source: source.label,
-          ok: false,
-          count: 0,
-          error: err?.message || 'failed',
-        });
-      } finally {
-        completed += 1;
-        if (typeof onQueryComplete === 'function' && !signal?.aborted) {
-          onQueryComplete({
-            completed,
-            total: totalSteps,
-            query: source.label,
-            creditsUsed: 0,
-            snippetsFound: allItems.length,
+  const runSources = (list) =>
+    Promise.allSettled(
+      list.map(async (source) => {
+        let added = 0;
+        try {
+          const found = await source.fn();
+          for (const item of found) {
+            if (!item.url || seenUrls.has(item.url)) continue;
+            seenUrls.add(item.url);
+            allItems.push(item);
+            added += 1;
+          }
+          sourceStatus.push({ source: source.label, ok: true, count: added, error: null });
+        } catch (err) {
+          if (err?.name === 'AbortError' || signal?.aborted) {
+            throw err;
+          }
+          sourceStatus.push({
+            source: source.label,
+            ok: false,
+            count: 0,
+            error: err?.message || 'failed',
           });
+        } finally {
+          completed += 1;
+          if (typeof onQueryComplete === 'function' && !signal?.aborted) {
+            onQueryComplete({
+              completed,
+              total: totalSteps,
+              query: source.label,
+              creditsUsed: 0,
+              snippetsFound: allItems.length,
+            });
+          }
         }
-      }
-    })
-  );
+      })
+    );
+
+  await runSources(sources);
+
+  if (signal?.aborted) {
+    throw createAbortError();
+  }
+
+  // Narrow niches ("studio instructor payroll") often match nothing verbatim.
+  // Retry the discussion sources once with a broader query before giving up.
+  const broadQuery = allItems.length < MIN_SNIPPETS_BEFORE_BROADEN ? broaderSearchQuery(niche) : null;
+  if (broadQuery) {
+    const broadSources = [
+      {
+        label: `${redditSourceLabel()} · broader "${broadQuery}"`,
+        fn: () => searchReddit(niche, matchedSubs, signal, deep, broadQuery),
+      },
+      {
+        label: `Hacker News · broader "${broadQuery}"`,
+        fn: () => searchHackerNews(niche, signal, deep, broadQuery),
+      },
+      {
+        label: `StackExchange · broader "${broadQuery}"`,
+        fn: () => searchStackExchangeNetwork(niche, signal, deep, broadQuery),
+      },
+    ];
+    totalSteps += broadSources.length;
+    await runSources(broadSources);
+  }
 
   if (signal?.aborted) {
     throw createAbortError();
@@ -762,10 +851,10 @@ export async function fetchIndustryPainSignals(vertical, signal) {
 
   const requests = subs.slice(0, 3).map((sub, idx) => {
     const term = terms[idx % terms.length];
-    return fetchJsonSafe(
-      `https://api.pullpush.io/reddit/search/submission/?subreddit=${encodeURIComponent(sub)}&q=${encodeURIComponent(term)}&after=${after}&size=6`,
-      { signal }
-    ).then((data) => ({ sub, data }));
+    return searchRedditPosts({ query: term, subreddit: sub, size: 6, afterEpoch: after, signal }).then((data) => ({
+      sub,
+      data,
+    }));
   });
 
   const settled = await Promise.allSettled(requests);
@@ -776,7 +865,7 @@ export async function fetchIndustryPainSignals(vertical, signal) {
   for (const res of settled) {
     if (res.status !== 'fulfilled') continue;
     const { sub, data } = res.value;
-    const list = Array.isArray(data?.data) ? data.data : [];
+    const list = Array.isArray(data) ? data : [];
 
     for (const post of list) {
       const title = stripHtml(post.title || '');

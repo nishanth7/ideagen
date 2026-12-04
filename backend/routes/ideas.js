@@ -693,7 +693,7 @@ router.get('/auto-radar', async (_req, res, next) => {
 
 /**
  * PATCH /api/auto-radar
- * Enables/disables Auto-Radar or updates interval, watchlist niches, and AI provider.
+ * Enables/disables Auto-Radar (runs continuously while on) or updates mode, watchlist niches, provider and engine.
  */
 router.patch('/auto-radar', async (req, res, next) => {
   try {
