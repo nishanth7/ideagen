@@ -118,7 +118,8 @@ app.use((err, _req, res, _next) => {
 async function startServer() {
   try {
     await mongoose.connect(MONGO_URI);
-    console.log(`Connected to MongoDB at ${MONGO_URI}`);
+    // Never log MONGO_URI: it carries the database password.
+    console.log('[Server] Connected to MongoDB');
     await initAutoRadarScheduler();
     // Refresh personal-fit scores and their similarity baselines in the background.
     scheduleRecompute(15000);
