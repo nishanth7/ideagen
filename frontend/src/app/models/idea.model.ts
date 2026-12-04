@@ -262,7 +262,9 @@ export interface ToggleBookmarkResponse {
 export interface AutoRadarStatus {
   enabled: boolean;
   discoveryMode: DiscoveryModeChoice;
-  intervalMinutes: number;
+  /** Runs back-to-back while enabled, pausing `cooldownSeconds` between cycles. */
+  continuous: boolean;
+  cooldownSeconds: number;
   niches: string[];
   recentAutoNiches: string[];
   recentIndustries?: string[];
@@ -295,6 +297,7 @@ export interface AutoRadarRunLog {
   status: 'success' | 'skipped' | 'error' | 'stopped';
   rationale: string | null;
   error: string | null;
+  filterNote?: string | null;
   createdAt: string;
 }
 

@@ -173,7 +173,7 @@ import { WorkspaceStore } from '../services/workspace.store';
                 <dt>Runs completed</dt>
                 <dd>{{ ws.autoRadar()?.runsCompleted ?? 0 }}</dd>
                 @if (ws.autoRadar()?.enabled && ws.autoRadar()?.nextRunAt) {
-                  <dt>Next run</dt>
+                  <dt>Next cycle</dt>
                   <dd>{{ ws.autoRadar()?.nextRunAt | date: 'shortTime' }}</dd>
                 }
               </dl>
@@ -287,12 +287,10 @@ export class DashboardPage implements OnInit {
 
   autoRadarLine(): string {
     const ar = this.ws.autoRadar();
-    if (!ar) return 'Scheduled discovery';
+    if (!ar) return 'Continuous discovery';
     if (ar.isRunningNow) return `Scanning "${ar.currentRunningNiche}"…`;
     if (ar.enabled) {
-      return ar.discoveryMode === 'watchlist'
-        ? `Next: ${ar.nextNiche}`
-        : `AI picks a fresh niche every ${ar.intervalMinutes} min`;
+      return ar.discoveryMode === 'watchlist' ? `Next: ${ar.nextNiche}` : 'AI picks a fresh niche, continuously';
     }
     return 'Off. Switch on for hands-off discovery.';
   }

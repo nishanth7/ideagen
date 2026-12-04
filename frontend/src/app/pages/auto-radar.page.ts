@@ -30,10 +30,10 @@ import { WorkspaceStore } from '../services/workspace.store';
               } @else if (ws.autoRadar()?.enabled) {
                 {{ ws.autoRadar()?.lastStatus }}
                 @if (ws.autoRadar()?.nextRunAt) {
-                  · next run {{ ws.autoRadar()?.nextRunAt | date: 'shortTime' }}
+                  · next cycle {{ ws.autoRadar()?.nextRunAt | date: 'shortTime' }}
                 }
               } @else {
-                Switch on for scheduled discovery across industries using free sources (0 Tavily credits).
+                Switch on to discover ideas continuously across industries using free sources (0 Tavily credits).
               }
             </p>
           </div>
@@ -102,18 +102,11 @@ import { WorkspaceStore } from '../services/workspace.store';
             </div>
 
             <div class="field">
-              <span class="field-label">Run every</span>
-              <div class="segmented">
-                @for (opt of ws.intervalOptions; track opt.minutes) {
-                  <button
-                    type="button"
-                    [class.active]="ws.autoRadar()?.intervalMinutes === opt.minutes"
-                    (click)="ws.selectInterval(opt.minutes)"
-                  >
-                    {{ opt.label }}
-                  </button>
-                }
-              </div>
+              <span class="field-label">Schedule</span>
+              <p class="field-hint">
+                Continuous while on: each cycle starts about {{ ws.autoRadar()?.cooldownSeconds ?? 60 }}s after the last
+                one ends, and waits longer after errors.
+              </p>
             </div>
 
             @if (ws.autoRadar()?.discoveryMode === 'watchlist') {
@@ -189,8 +182,10 @@ import { WorkspaceStore } from '../services/workspace.store';
                     <strong>{{ log.industry || 'Watchlist' }}{{ log.niche ? ' · ' + log.niche : '' }}</strong>
                     <span>
                       {{ log.ideasSaved }} saved · {{ log.snippetsFound }} threads
-                      @if (log.duplicatesFiltered) {
-                        · {{ log.duplicatesFiltered }} deduped
+                      @if (log.filterNote) {
+                        · filtered: {{ log.filterNote }}
+                      } @else if (log.duplicatesFiltered) {
+                        · {{ log.duplicatesFiltered }} filtered
                       }
                       · {{ log.createdAt | date: 'MMM d, h:mm a' }}
                     </span>

@@ -52,6 +52,11 @@ const autoRadarRunLogSchema = new mongoose.Schema({
     type: String,
     default: null,
   },
+  // Why candidate ideas were dropped, e.g. "1 low-score, 2 duplicate"
+  filterNote: {
+    type: String,
+    default: null,
+  },
   createdAt: {
     type: Date,
     default: Date.now,

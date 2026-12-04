@@ -21,6 +21,7 @@ let activeAbortController = null;
 let userStopped = false;
 let isRunningNow = false;
 let currentRunningNiche = null;
+let consecutiveErrors = 0;
 
 function getMaxRunMs() {
   const raw = Number(process.env.AUTO_RADAR_MAX_RUN_MS);
@@ -77,9 +78,26 @@ function clearScheduledTimer() {
   }
 }
 
-function scheduleNextTick(intervalMinutes) {
+function getCooldownMs() {
+  const raw = Number(process.env.AUTO_RADAR_COOLDOWN_MS);
+  return Number.isFinite(raw) && raw >= 0 ? raw : 60 * 1000;
+}
+
+const MAX_ERROR_BACKOFF_MS = 15 * 60 * 1000;
+
+/**
+ * Auto-Radar runs continuously while enabled: the next cycle starts a short
+ * cooldown after the previous one ends. After consecutive failures (rate
+ * limits, provider outages) the pause doubles, capped at 15 minutes.
+ */
+export function nextCycleDelayMs(errorsInARow = 0, cooldownMs = getCooldownMs()) {
+  if (errorsInARow <= 0) return cooldownMs;
+  const base = Math.max(cooldownMs, 30 * 1000);
+  return Math.min(MAX_ERROR_BACKOFF_MS, base * 2 ** Math.min(errorsInARow, 10));
+}
+
+function scheduleNextTick(delayMs = nextCycleDelayMs(consecutiveErrors)) {
   clearScheduledTimer();
-  const delayMs = Math.max(5, Number(intervalMinutes) || 60) * 60 * 1000;
   scheduledTimer = setTimeout(() => {
     void runAutoRadarCycle({ fromTimer: true });
   }, delayMs);
@@ -289,8 +307,9 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
       completedScan: true,
     });
 
+    consecutiveErrors = 0;
     const latest = await getOrCreateConfig();
-    const nextRunAt = latest.enabled ? new Date(Date.now() + latest.intervalMinutes * 60 * 1000) : null;
+    const nextRunAt = latest.enabled ? new Date(Date.now() + nextCycleDelayMs(0)) : null;
 
     const updatedRecentNiches = resolved.isAiDynamic
       ? [targetNiche, ...(latest.recentAutoNiches || []).filter((n) => n !== targetNiche)].slice(0, 35)
@@ -341,10 +360,11 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
       tavilyCredits: tavilyCreditsSpent,
       status: uniqueIdeas.length > 0 ? 'success' : 'skipped',
       rationale: resolved.rationale || null,
+      filterNote: filterNote || null,
     }).catch(() => {});
 
     if (latest.enabled) {
-      scheduleNextTick(latest.intervalMinutes);
+      scheduleNextTick();
     }
   } catch (caught) {
     let err = caught;
@@ -352,15 +372,19 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
       await recordAutoUsage({ tavilyCredits: tavilyCreditsSpent }).catch(() => {});
     }
 
+    const isStopped = !timedOut && (err?.name === 'AbortError' || err?.message === 'Auto-Radar scan cancelled.');
+    // "Too few threads" just means a thin niche: move on at the normal pace.
+    const isThinNiche = /^Too few distinct pain-point threads/.test(err?.message || '');
+    if (!isStopped && !isThinNiche) consecutiveErrors += 1;
+
     const latest = await getOrCreateConfig();
-    const nextRunAt = latest.enabled ? new Date(Date.now() + latest.intervalMinutes * 60 * 1000) : null;
+    const nextRunAt = latest.enabled ? new Date(Date.now() + nextCycleDelayMs(consecutiveErrors)) : null;
 
     const updatedRecentIndustries =
       targetIndustry && targetIndustry !== 'Custom Watchlist'
         ? [targetIndustry, ...(latest.recentIndustries || []).filter((i) => i !== targetIndustry)].slice(0, 12)
         : latest.recentIndustries || [];
 
-    const isStopped = !timedOut && (err?.name === 'AbortError' || err?.message === 'Auto-Radar scan cancelled.');
     if (timedOut) {
       err = new Error(`Auto-Radar cycle exceeded ${Math.round(getMaxRunMs() / 60000)} min and was stopped.`);
     }
@@ -375,7 +399,11 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
           nextRunAt,
           ...(targetNiche ? { lastNiche: targetNiche } : {}),
           ...(targetIndustry ? { lastIndustry: targetIndustry } : {}),
-          lastStatus: isStopped ? 'Stopped' : 'Error on last run',
+          lastStatus: isStopped
+            ? 'Stopped'
+            : isThinNiche
+              ? 'Too little evidence, moving to the next niche'
+              : 'Error on last run',
           lastError: err?.message || 'Auto-Radar cycle failed.',
           updatedAt: new Date(),
         },
@@ -392,12 +420,12 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
       duplicatesFiltered: 0,
       tokensUsed: 0,
       tavilyCredits: tavilyCreditsSpent,
-      status: isStopped ? 'stopped' : 'error',
+      status: isStopped ? 'stopped' : isThinNiche ? 'skipped' : 'error',
       error: err?.message || 'Auto-Radar cycle failed.',
     }).catch(() => {});
 
     if (latest.enabled) {
-      scheduleNextTick(latest.intervalMinutes);
+      scheduleNextTick();
     }
   } finally {
     clearTimeout(watchdog);
@@ -420,7 +448,8 @@ export async function getAutoRadarStatus() {
   return {
     enabled: doc.enabled,
     discoveryMode,
-    intervalMinutes: doc.intervalMinutes,
+    continuous: true,
+    cooldownSeconds: Math.round(getCooldownMs() / 1000),
     niches,
     recentAutoNiches: doc.recentAutoNiches || [],
     recentIndustries: doc.recentIndustries || [],
@@ -448,10 +477,6 @@ export async function updateAutoRadarConfig(updates = {}) {
     patch.discoveryMode = updates.discoveryMode.trim();
   }
 
-  if (typeof updates.intervalMinutes === 'number' && Number.isFinite(updates.intervalMinutes)) {
-    patch.intervalMinutes = Math.min(10080, Math.max(5, Math.round(updates.intervalMinutes)));
-  }
-
   if (Array.isArray(updates.niches)) {
     const cleaned = updates.niches.map((n) => (typeof n === 'string' ? n.trim() : '')).filter((n) => n.length >= 2);
     const unique = [...new Set(cleaned)];
@@ -470,7 +495,6 @@ export async function updateAutoRadarConfig(updates = {}) {
   }
 
   const nextEnabled = typeof updates.enabled === 'boolean' ? updates.enabled : current.enabled;
-  const effectiveInterval = patch.intervalMinutes ?? current.intervalMinutes;
   patch.enabled = nextEnabled;
 
   if (!nextEnabled) {
@@ -482,12 +506,13 @@ export async function updateAutoRadarConfig(updates = {}) {
     patch.nextRunAt = null;
     patch.lastStatus = 'Paused';
   } else {
-    patch.nextRunAt = new Date(Date.now() + effectiveInterval * 60 * 1000);
+    patch.nextRunAt = isRunningNow ? null : new Date(Date.now() + nextCycleDelayMs(0));
     if (!current.enabled) {
+      consecutiveErrors = 0;
       patch.lastStatus =
         (patch.discoveryMode ?? current.discoveryMode) === 'ai-dynamic'
-          ? 'Active — Multi-Industry AI Discovery'
-          : 'Active — Watchlist Rotation';
+          ? 'Active — continuous multi-industry AI discovery'
+          : 'Active — continuous watchlist rotation';
       patch.lastError = null;
     }
   }
@@ -499,8 +524,9 @@ export async function updateAutoRadarConfig(updates = {}) {
     const runImmediately = updates.runImmediately ?? justEnabled;
     if (runImmediately && !isRunningNow) {
       void runAutoRadarCycle();
-    } else {
-      scheduleNextTick(effectiveInterval);
+    } else if (!isRunningNow && !scheduledTimer) {
+      // A running cycle schedules the next one itself when it finishes.
+      scheduleNextTick();
     }
   }
 
@@ -518,14 +544,7 @@ export async function initAutoRadarScheduler() {
   const config = await getOrCreateConfig();
   if (!config.enabled) return;
 
-  const now = Date.now();
-  const dueMs = config.nextRunAt ? config.nextRunAt.getTime() - now : 0;
-  if (dueMs <= 0) {
-    void runAutoRadarCycle({ fromTimer: true });
-  } else {
-    clearScheduledTimer();
-    scheduledTimer = setTimeout(() => {
-      void runAutoRadarCycle({ fromTimer: true });
-    }, dueMs);
-  }
+  // Continuous mode: resume right away (after a short pause so the server
+  // finishes booting), whatever the old schedule said.
+  scheduleNextTick(Math.min(nextCycleDelayMs(0), 10 * 1000));
 }

@@ -143,7 +143,6 @@ export class IdeaService {
   updateAutoRadarConfig(payload: {
     enabled?: boolean;
     discoveryMode?: DiscoveryModeChoice;
-    intervalMinutes?: number;
     niches?: string[];
     provider?: AiProviderChoice;
     searchEngine?: SearchEngineChoice;
