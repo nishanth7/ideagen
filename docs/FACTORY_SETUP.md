@@ -13,8 +13,8 @@ The factory is **off** until `FACTORY_DOMAIN` is set in `backend/.env` on the VM
 
 ## 1. Cloudflare (free plan)
 
-1. **You:** Add `nanolinks.app` as a site in Cloudflare and switch the domain's nameservers at your registrar to the two Cloudflare gives you. Wait until Cloudflare shows the site as active.
-2. **You:** DNS records (all **Proxied**, orange cloud), pointing at the VM's public IP:
+1. **You:** Add `nanolinks.app` as a site in Cloudflare and switch the domain's nameservers at your registrar (Namecheap) to the two Cloudflare gives you. Wait until Cloudflare shows the site as active. Keep every imported mail record unchanged and **DNS only** (grey cloud): Hostinger `MX` (`mx1`/`mx2.hostinger.com`), the SPF `TXT`, the `google-site-verification` `TXT` and any other `TXT`.
+2. **You:** Only after nginx is running on the VM (section 2), replace the old website records with these (all **Proxied**, orange cloud), pointing at the VM's public IP:
    | Type | Name    | Value |
    | ---- | ------- | ----- |
    | A    | `@`     | VM IP |
@@ -29,7 +29,8 @@ Cloudflare's free Universal SSL covers the apex and one level of subdomains (`<s
 ## 2. nginx on the VM
 
 ```bash
-sudo cp /root/ideagen/deploy/nginx/nanolinks.app.conf /etc/nginx/sites-available/
+sudo apt-get update && sudo apt-get install -y nginx
+sudo cp /home/kvm/ideagen/ideagen/deploy/nginx/nanolinks.app.conf /etc/nginx/sites-available/
 sudo ln -s /etc/nginx/sites-available/nanolinks.app.conf /etc/nginx/sites-enabled/
 sudo nginx -t && sudo systemctl reload nginx
 ```
@@ -61,7 +62,7 @@ Bounces and complaints are suppressed automatically. Sending warms up from 150/d
 
 ## 5. Environment on the VM
 
-Add to `/root/ideagen/backend/.env` (names documented in `backend/.env.example`):
+Add to `/home/kvm/ideagen/ideagen/backend/.env` (names documented in `backend/.env.example`):
 
 ```
 FACTORY_DOMAIN=nanolinks.app
@@ -78,7 +79,7 @@ RESEND_WEBHOOK_SECRET=…
 
 `FACTORY_SECRET` signs confirmation and unsubscribe links: never change it once emails have gone out.
 
-Then redeploy (merge to `main`) or run `bash /root/ideagen/deploy/deploy.sh` on the VM. `pm2 ls` should show `painpoint-backend`, `factory-public` and `factory-worker` online.
+Then redeploy (merge to `main`) or run `bash ~/ideagen/ideagen/deploy/deploy.sh` on the VM. `pm2 ls` should show `painpoint-backend`, `factory-public` and `factory-worker` online.
 
 ## 6. Phase 0 go-live check
 
