@@ -1,5 +1,11 @@
 import { scorePainSignal } from './freeSearchService.js';
-import { BUYER_TYPES, MAX_WTP_WITHOUT_PAYMENT_EVIDENCE, normalizeEnum, PROBLEM_TYPES } from './sellabilityService.js';
+import {
+  BUYER_TYPES,
+  hasSpendSignal,
+  MAX_WTP_WITHOUT_PAYMENT_EVIDENCE,
+  normalizeEnum,
+  PROBLEM_TYPES,
+} from './sellabilityService.js';
 import { inferPlatformFromUrl } from './webFetchUtils.js';
 
 function clampScore(value, fallback = 6) {
@@ -92,7 +98,7 @@ export function buildIdeaExtractionPrompt({
     `- Skip bugs, outages or missing features in ONE named product ("App X won't support browser Y", "Plugin Z crashes"). Its vendor will fix it, and cloning that product is not a micro-SaaS.`,
     `- App Store reviews and GitHub issues are complaints about one product. Use them only as supporting evidence of a wider workflow problem, never as the whole case.`,
     `- Good ideas are recurring jobs many businesses do by hand today (spreadsheets, email chasing, copy-paste, hiring a VA), or segments priced out of / underserved by generic tools.`,
-    `- paymentEvidence must come from the snippets: someone already paying for a tool, paying people, losing hours every week, or losing clients/revenue. Leave it empty if there is none; that lowers the idea's score.`,
+    `- paymentEvidence must come from the snippets and name money, measured time or paid help: someone already paying for a tool, paying people or a VA, losing hours every week, or losing clients/revenue. "It is hard work" or "it is frustrating" is NOT proof. Leave it empty if there is none; that lowers the idea's score.`,
     `- The proposed product must be a simple standalone tool sold to that buyer — not a fix for someone else's app, not a browser extension for one website, not a generic "dashboard".`,
     ``,
     `CLARITY RULES:`,
@@ -437,9 +443,11 @@ export function normalizeExtractedIdeas(rawIdeas, niche, snippets, industry = ''
 
     const problemType = normalizeEnum(item.problemType, PROBLEM_TYPES);
     const buyerType = normalizeEnum(item.buyerType, BUYER_TYPES);
-    const paymentEvidence = String(item.paymentEvidence || '')
+    // Proof only counts when it names money, measured time, paid help or lost business.
+    const rawPaymentEvidence = String(item.paymentEvidence || '')
       .trim()
       .slice(0, 300);
+    const paymentEvidence = hasSpendSignal(rawPaymentEvidence) ? rawPaymentEvidence : '';
 
     // Without proof that money or paid time is spent, cap the model's guess.
     const rawWtp = clampScore(item.willingnessToPayScore, 5);
