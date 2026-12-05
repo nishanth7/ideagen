@@ -1,4 +1,5 @@
 import { scorePainSignal } from './freeSearchService.js';
+import { BUYER_TYPES, MAX_WTP_WITHOUT_PAYMENT_EVIDENCE, normalizeEnum, PROBLEM_TYPES } from './sellabilityService.js';
 import { inferPlatformFromUrl } from './webFetchUtils.js';
 
 function clampScore(value, fallback = 6) {
@@ -86,6 +87,14 @@ export function buildIdeaExtractionPrompt({
     `- Do not invent statistics, prices users pay, or time wasted that is not in the snippets.`,
     `- Prefer recent snippets and ones with more upvotes/replies; treat old or zero-engagement posts as weaker evidence.`,
     ``,
+    `SELLABILITY RULES (an idea nobody will pay for is worthless — return fewer ideas, or none, rather than weak ones):`,
+    `- The buyer must be a business or a working professional (freelancer, agency, shop, clinic, contractor) who loses money or billable time to this problem. Skip consumer and hobby annoyances.`,
+    `- Skip bugs, outages or missing features in ONE named product ("App X won't support browser Y", "Plugin Z crashes"). Its vendor will fix it, and cloning that product is not a micro-SaaS.`,
+    `- App Store reviews and GitHub issues are complaints about one product. Use them only as supporting evidence of a wider workflow problem, never as the whole case.`,
+    `- Good ideas are recurring jobs many businesses do by hand today (spreadsheets, email chasing, copy-paste, hiring a VA), or segments priced out of / underserved by generic tools.`,
+    `- paymentEvidence must come from the snippets: someone already paying for a tool, paying people, losing hours every week, or losing clients/revenue. Leave it empty if there is none; that lowers the idea's score.`,
+    `- The proposed product must be a simple standalone tool sold to that buyer — not a fix for someone else's app, not a browser extension for one website, not a generic "dashboard".`,
+    ``,
     `CLARITY RULES:`,
     `- Simple, everyday English. No unexplained acronyms or jargon (say "insurance certificate", not "COI").`,
     `- problemSummary: 1-2 sentences describing what the person is stuck doing manually today.`,
@@ -154,6 +163,7 @@ export function buildIdeaVerificationPrompt({ ideas = [] }) {
       `   Target customer: ${idea.targetCustomer}`,
       `   Claimed problem: ${idea.problemSummary}`,
       `   Proposed product: ${idea.proposedMicroSaaS}`,
+      `   Price: ${idea.monetizationModel || 'not stated'}`,
       quotes || '   (no quotes)',
     ].join('\n');
   });
@@ -167,7 +177,16 @@ export function buildIdeaVerificationPrompt({ ideas = [] }) {
     `- The quotes are vendor marketing, a product announcement, or a listicle rather than a user describing pain.`,
     `- The idea's key claim (who suffers, what they do manually today) is not visible in the quotes.`,
     `Mark supported = true only when a reader of the quotes would agree this problem is real for this customer.`,
-    `confidence: 1-10. reason: one short sentence. Return one verdict per idea using the same index numbers.`,
+    ``,
+    `Separately, judge sellable: would a business or working professional plausibly pay $20+/month for the proposed product?`,
+    `Mark sellable = false when ANY of these is true:`,
+    `- The problem is a bug, outage or missing feature in one specific product; its vendor will fix it, or users will just switch.`,
+    `- The proposed product is a clone of the complained-about product, competing only on that one flaw.`,
+    `- The buyer is a consumer or hobbyist, or the pain is a minor annoyance that costs no money or billable time.`,
+    `- A free built-in feature, a plugin, or a one-time script would solve it.`,
+    `Be skeptical: most ideas generated from complaints are NOT sellable.`,
+    ``,
+    `confidence: 1-10. reason and sellableReason: one short sentence each. Return one verdict per idea using the same index numbers.`,
     ``,
     blocks.join('\n\n'),
   ].join('\n');
@@ -416,7 +435,15 @@ export function normalizeExtractedIdeas(rawIdeas, niche, snippets, industry = ''
       : [];
     const incumbentTools = filterToolsMentionedInEvidence(rawTools, snippets).slice(0, 4);
 
-    const willingnessToPayScore = clampScore(item.willingnessToPayScore, 5);
+    const problemType = normalizeEnum(item.problemType, PROBLEM_TYPES);
+    const buyerType = normalizeEnum(item.buyerType, BUYER_TYPES);
+    const paymentEvidence = String(item.paymentEvidence || '')
+      .trim()
+      .slice(0, 300);
+
+    // Without proof that money or paid time is spent, cap the model's guess.
+    const rawWtp = clampScore(item.willingnessToPayScore, 5);
+    const willingnessToPayScore = paymentEvidence ? rawWtp : Math.min(rawWtp, MAX_WTP_WITHOUT_PAYMENT_EVIDENCE);
     const painFrequency = clampScore(item.painFrequency, willingnessToPayScore);
     const workaroundProof = clampScore(item.workaroundProof, 5);
     const competitorWeakness = clampScore(item.competitorWeakness, 5);
@@ -439,6 +466,9 @@ export function normalizeExtractedIdeas(rawIdeas, niche, snippets, industry = ''
       proposedMicroSaaS: String(item.proposedMicroSaaS || '').trim(),
       monetizationModel: String(item.monetizationModel || 'Subscription ($29/mo)').trim(),
       willingnessToPayScore,
+      problemType,
+      buyerType,
+      paymentEvidence,
       incumbentTools,
       similarProducts: [],
       ourAdvantageSummary: String(item.ourAdvantageSummary || '').trim(),
@@ -480,6 +510,11 @@ export function normalizeVerificationVerdicts(rawList, ideaCount) {
       supported: v.supported,
       confidence: clampScore(v.confidence, v.supported ? 6 : 3),
       reason: String(v.reason || '')
+        .trim()
+        .slice(0, 300),
+      // Older judges (and the CLI on old schemas) may omit it: treat as sellable.
+      sellable: typeof v.sellable === 'boolean' ? v.sellable : true,
+      sellableReason: String(v.sellableReason || '')
         .trim()
         .slice(0, 300),
     };

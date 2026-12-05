@@ -75,6 +75,12 @@
         </div>
       }
     </div>
+    @if (idea.paymentEvidence) {
+      <div class="advantage-callout">
+        <span class="advantage-tag">Proof they pay</span>
+        <p>{{ idea.paymentEvidence }}</p>
+      </div>
+    }
     @if (idea.ourAdvantageSummary) {
       <div class="advantage-callout">
         <span class="advantage-tag">Our Edge</span>

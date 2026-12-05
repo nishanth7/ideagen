@@ -24,9 +24,17 @@
           "reason": {
             "type": "string",
             "description": "One short sentence explaining the verdict."
+          },
+          "sellable": {
+            "type": "boolean",
+            "description": "True only if a business or working professional would plausibly pay $20+/month for the proposed product to fix this problem."
+          },
+          "sellableReason": {
+            "type": "string",
+            "description": "One short sentence explaining the sellable verdict."
           }
         },
-        "required": ["index", "supported", "confidence", "reason"],
+        "required": ["index", "supported", "confidence", "reason", "sellable", "sellableReason"],
         "additionalProperties": false
       }
     }

@@ -54,6 +54,9 @@ const rawIdea = (overrides = {}) => ({
   willingnessToPayScore: 7,
   soloBuildability: 8,
   sourceUrls: ['https://reddit.com/r/Bookkeeping/comments/abc/chasing_receipts'],
+  problemType: 'workflow_gap',
+  buyerType: 'business',
+  paymentEvidence: 'We pay a VA 6 hours a month just to chase receipts.',
   ...overrides,
 });
 
@@ -161,7 +164,13 @@ describe('normalizeVerificationVerdicts', () => {
       2
     );
     assert.equal(verdicts[0], null);
-    assert.deepEqual(verdicts[1], { supported: false, confidence: 9, reason: 'Off-topic' });
+    assert.deepEqual(verdicts[1], {
+      supported: false,
+      confidence: 9,
+      reason: 'Off-topic',
+      sellable: true,
+      sellableReason: '',
+    });
   });
 });
 

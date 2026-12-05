@@ -703,6 +703,7 @@ export class WorkspaceStore {
           const filtered = stats
             ? [
                 stats.rejectedNoEvidence ? `${stats.rejectedNoEvidence} without valid citations` : '',
+                stats.rejectedNotSellable ? `${stats.rejectedNotSellable} nobody would pay for` : '',
                 stats.rejectedLowQuality ? `${stats.rejectedLowQuality} low-score` : '',
                 stats.duplicates ? `${stats.duplicates} duplicate` : '',
                 stats.similarToRejected ? `${stats.similarToRejected} similar to ideas you deleted` : '',

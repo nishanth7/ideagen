@@ -36,6 +36,9 @@ const verificationSchema = new mongoose.Schema(
     },
     confidence: { type: Number, min: 1, max: 10, default: null },
     reason: { type: String, trim: true, default: '' },
+    // Second-pass judge: would a business pay for this? (null on older ideas)
+    sellable: { type: Boolean, default: null },
+    sellableReason: { type: String, trim: true, default: '' },
   },
   { _id: false }
 );
@@ -92,6 +95,23 @@ const ideaSchema = new mongoose.Schema({
     min: 1,
     max: 10,
     required: true,
+  },
+  // Sellability classification from extraction (null on older ideas)
+  problemType: {
+    type: String,
+    enum: ['workflow_gap', 'underserved_segment', 'vendor_bug', 'consumer_annoyance', null],
+    default: null,
+  },
+  buyerType: {
+    type: String,
+    enum: ['business', 'professional', 'consumer', 'hobbyist', null],
+    default: null,
+  },
+  // Quote from the evidence showing money or paid time already spent
+  paymentEvidence: {
+    type: String,
+    trim: true,
+    default: '',
   },
   incumbentTools: {
     type: [String],

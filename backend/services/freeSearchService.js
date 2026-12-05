@@ -60,6 +60,34 @@ const WORKAROUND_SIGNALS = [
   'switched to',
 ];
 
+// Context showing the person runs a business or bills for their time, so a fix
+// has a budget behind it.
+const BUSINESS_SIGNALS = [
+  'my clients',
+  'our clients',
+  'my customers',
+  'our customers',
+  'my business',
+  'our business',
+  'my shop',
+  'my agency',
+  'our team',
+  'my team',
+  'employees',
+  'staff',
+  'billable',
+  'revenue',
+  'we pay',
+  'i pay',
+  'would pay',
+  'invoice',
+];
+
+// Sources where every result is a complaint about one existing product. Useful
+// as supporting evidence, but they must not crowd out open discussions.
+const SINGLE_PRODUCT_PLATFORMS = new Set(['App Store', 'GitHub', 'WordPress']);
+const SINGLE_PRODUCT_MAX_SHARE = 0.25;
+
 const BLOCKED_SUBREDDITS = new Set([
   'wellthatsucks',
   'catastrophicfailure',
@@ -163,6 +191,11 @@ export function scorePainSignal(text) {
   for (const wk of WORKAROUND_SIGNALS) {
     if (lower.includes(wk)) score += 3;
   }
+  let business = 0;
+  for (const bs of BUSINESS_SIGNALS) {
+    if (lower.includes(bs)) business += 2;
+  }
+  score += Math.min(6, business);
   if (/\$\d+/.test(text)) score += 2;
   if (String(text || '').length >= 160) score += 2;
   if (lower.includes('?')) score += 1;
@@ -624,29 +657,34 @@ export function selectBalancedSnippets(allItems, maxSnippets = 28) {
 
   const selected = [];
   const seenUrls = new Set();
+  const countByPlatform = new Map();
+  const singleProductCap = Math.max(2, Math.floor(maxSnippets * SINGLE_PRODUCT_MAX_SHARE));
+  const take = (candidate) => {
+    seenUrls.add(candidate.url);
+    selected.push(candidate);
+    countByPlatform.set(candidate.platform, (countByPlatform.get(candidate.platform) || 0) + 1);
+  };
+  const capped = (platform) =>
+    SINGLE_PRODUCT_PLATFORMS.has(platform) && (countByPlatform.get(platform) || 0) >= singleProductCap;
 
   // Pass 1: Take up to 2 best items from every platform present for diversity
   for (let round = 0; round < 2; round++) {
     for (const pool of byPlatform.values()) {
       const candidate = pool[round];
       if (!candidate || seenUrls.has(candidate.url)) continue;
-      seenUrls.add(candidate.url);
-      selected.push(candidate);
+      take(candidate);
       if (selected.length >= maxSnippets) break;
     }
     if (selected.length >= maxSnippets) break;
   }
 
-  // Pass 2: Fill remaining capacity globally by highest painScore
+  // Pass 2: Fill remaining capacity globally by highest painScore, keeping
+  // single-product sources (app reviews, issue trackers) to a minority share.
   if (selected.length < maxSnippets) {
-    const remaining = [...allItems].sort((a, b) => (b.painScore || 0) - (a.painScore || 0));
+    const remaining = [...byPlatform.values()].flat().sort((a, b) => (b.painScore || 0) - (a.painScore || 0));
     for (const candidate of remaining) {
-      if (seenUrls.has(candidate.url)) continue;
-      seenUrls.add(candidate.url);
-      selected.push({
-        ...candidate,
-        platform: candidate.platform || inferPlatformFromUrl(candidate.url, candidate.query),
-      });
+      if (seenUrls.has(candidate.url) || capped(candidate.platform)) continue;
+      take(candidate);
       if (selected.length >= maxSnippets) break;
     }
   }

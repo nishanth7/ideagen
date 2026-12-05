@@ -71,6 +71,23 @@ const IDEA_LIST_SCHEMA = {
         maxItems: 4,
         description: '1 to 4 exact URLs copied verbatim from the evidence snippets that show this pain point.',
       },
+      problemType: {
+        type: Type.STRING,
+        enum: ['workflow_gap', 'underserved_segment', 'vendor_bug', 'consumer_annoyance'],
+        description:
+          'What kind of problem this is. workflow_gap: recurring manual work many businesses do with spreadsheets/email/VAs because no fitting tool exists. underserved_segment: tools exist but are too expensive, complex or generic for this specific buyer. vendor_bug: a bug, outage or missing feature in ONE named product that its own vendor should fix. consumer_annoyance: a personal or hobby inconvenience with no business budget behind it.',
+      },
+      buyerType: {
+        type: Type.STRING,
+        enum: ['business', 'professional', 'consumer', 'hobbyist'],
+        description:
+          'Who would pay. business: a company or team pays from a business budget. professional: a freelancer or self-employed person who earns money in this workflow. consumer: an individual paying from personal money. hobbyist: unpaid hobby or side activity.',
+      },
+      paymentEvidence: {
+        type: Type.STRING,
+        description:
+          'Short quote or close paraphrase FROM THE SNIPPETS proving money or paid time is already spent on this problem (paying for a tool, hiring help, hours lost per week, lost revenue or clients). Empty string if the snippets show none. Never invent it.',
+      },
     },
     required: [
       'problemSummary',
@@ -86,6 +103,9 @@ const IDEA_LIST_SCHEMA = {
       'willingnessToPayScore',
       'soloBuildability',
       'sourceUrls',
+      'problemType',
+      'buyerType',
+      'paymentEvidence',
     ],
   },
 };
@@ -170,8 +190,14 @@ const VERIFICATION_SCHEMA = {
       },
       confidence: SCORE('1-10 confidence that the evidence supports the idea.'),
       reason: { type: Type.STRING, description: 'One short sentence explaining the verdict.' },
+      sellable: {
+        type: Type.BOOLEAN,
+        description:
+          'True only if a business or working professional would plausibly pay $20+/month for the proposed product to fix this problem.',
+      },
+      sellableReason: { type: Type.STRING, description: 'One short sentence explaining the sellable verdict.' },
     },
-    required: ['index', 'supported', 'confidence', 'reason'],
+    required: ['index', 'supported', 'confidence', 'reason', 'sellable', 'sellableReason'],
   },
 };
 
