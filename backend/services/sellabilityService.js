@@ -16,6 +16,31 @@ const UNSELLABLE_BUYER_TYPES = new Set(['consumer', 'hobbyist']);
 /** Without proof that money or paid time is spent, willingness to pay is capped here. */
 export const MAX_WTP_WITHOUT_PAYMENT_EVIDENCE = 5;
 
+// What counts as proof of spending: money, measured time, paid help, or lost business.
+const SPEND_PATTERNS = [
+  // money: "$40", "€9/mo", "300 dollars", "2k/month", pay/price/fee words
+  /[$€£₹]\s?\d/,
+  /\d\s?(usd|eur|gbp|inr|dollars|bucks)\b/i,
+  /\d+\s?k\s?\/\s?(mo|month|yr|year)\b/i,
+  /\b(pay|pays|paid|paying|price|priced|pricing|subscription|fees?|costs?|costing|invoices?|budget|revenue|refunds?)\b/i,
+  // measured time: "6 hours", "2+ days", "hours every week"
+  /\b\d+(\.\d+)?\s*\+?\s*(hours?|hrs?|days?|minutes?|mins?|weeks?)\b/i,
+  /\b(hours|days)\s+(a|per|every|each)\s+(day|week|month)\b/i,
+  // paid help
+  /\b(va|virtual assistants?|hire|hired|hiring|contractors?|freelancers?|bookkeepers?|staff|employees?|assistants?)\b/i,
+  // lost business
+  /\b(lost|losing|lose|loses)\s+(clients?|customers?|deals?|sales|money|revenue|business|jobs?|bookings?)\b/i,
+];
+
+/**
+ * True when a "proof they pay" quote actually mentions money, measured time,
+ * paid help or lost business. Vague effort ("this is hard work") does not count.
+ */
+export function hasSpendSignal(text) {
+  const s = String(text || '');
+  return s.trim().length > 0 && SPEND_PATTERNS.some((re) => re.test(s));
+}
+
 export function normalizeEnum(value, allowed) {
   const v = String(value || '')
     .trim()

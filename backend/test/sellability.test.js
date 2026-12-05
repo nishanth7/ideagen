@@ -7,6 +7,7 @@ import {
   assessSellability,
   evidenceIsSingleProduct,
   filterSellableIdeas,
+  hasSpendSignal,
   productKeyFromUrl,
 } from '../services/sellabilityService.js';
 
@@ -145,5 +146,52 @@ describe('search ranking for paying buyers', () => {
     assert.equal(platformCounts['App Store'], 3);
     assert.equal(platformCounts['Hacker News'], 6);
     assert.equal(selected.length, 9);
+  });
+});
+
+describe('hasSpendSignal', () => {
+  it('accepts proof that names money, measured time, paid help or lost business', () => {
+    for (const proof of [
+      'We pay $49/mo for a tool that still misses half the receipts',
+      'costs us 300 dollars a month',
+      'I lose 6 hours every month chasing clients',
+      'spend hours every week copying invoices into Xero',
+      'we hired a VA just to send reminders',
+      'we keep losing clients because quotes go out late',
+    ]) {
+      assert.equal(hasSpendSignal(proof), true, proof);
+    }
+  });
+
+  it('rejects vague effort and frustration', () => {
+    for (const proof of [
+      'getting those backgrounds identical is actually hard work for professionals',
+      'this is so frustrating and annoying',
+      'everyone hates doing this',
+      '',
+    ]) {
+      assert.equal(hasSpendSignal(proof), false, proof);
+    }
+  });
+
+  it('drops vague proof during normalization, which caps willingness to pay', () => {
+    const snippets = [
+      { url: 'https://www.reddit.com/r/x/comments/1/a/', title: 't', content: 'c', platform: 'Reddit' },
+    ];
+    const [idea] = normalizeExtractedIdeas(
+      [
+        {
+          problemSummary: 'p',
+          proposedMicroSaaS: 'm',
+          willingnessToPayScore: 8,
+          sourceUrls: [snippets[0].url],
+          paymentEvidence: 'it is actually hard work for professionals',
+        },
+      ],
+      'n',
+      snippets
+    ).ideas;
+    assert.equal(idea.paymentEvidence, '');
+    assert.equal(idea.willingnessToPayScore, 5);
   });
 });
