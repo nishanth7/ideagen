@@ -18,6 +18,9 @@ export interface IdeaVerification {
   status: 'supported' | 'unsupported' | 'unchecked';
   confidence: number | null;
   reason: string;
+  /** Would a business pay $20+/mo? null on older ideas or when the judge failed */
+  sellable?: boolean | null;
+  sellableReason?: string;
 }
 
 export interface SourceStatus {
@@ -30,6 +33,7 @@ export interface SourceStatus {
 export interface FilterStats {
   rejectedNoEvidence: number;
   rejectedLowQuality: number;
+  rejectedNotSellable?: number;
   duplicates: number;
   similarToRejected?: number;
   rejectedUnsupported: number;
@@ -59,6 +63,10 @@ export interface Idea {
   proposedMicroSaaS: string;
   monetizationModel: string;
   willingnessToPayScore: number;
+  problemType?: 'workflow_gap' | 'underserved_segment' | 'vendor_bug' | 'consumer_annoyance' | null;
+  buyerType?: 'business' | 'professional' | 'consumer' | 'hobbyist' | null;
+  /** Quote from the evidence showing money or paid time already spent */
+  paymentEvidence?: string;
   incumbentTools?: string[];
   similarProducts?: SimilarProduct[];
   ourAdvantageSummary?: string;

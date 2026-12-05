@@ -96,6 +96,28 @@ export function nextCycleDelayMs(errorsInARow = 0, cooldownMs = getCooldownMs())
   return Math.min(MAX_ERROR_BACKOFF_MS, base * 2 ** Math.min(errorsInARow, 10));
 }
 
+const MIN_QUOTA_PAUSE_MS = 5 * 60 * 1000;
+const MAX_QUOTA_PAUSE_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * When an AI provider says its quota is used up (HTTP 429 / RESOURCE_EXHAUSTED /
+ * "quota"), return how long to pause: the provider's own "retry in 21m8s" or
+ * "resets in 3h2m" hint, clamped to 5 min–6 h, or 1 h when it gives none.
+ * Returns null for any other error.
+ */
+export function quotaPauseMs(err) {
+  const msg = String(err?.message || '');
+  const status = Number(err?.status ?? err?.statusCode);
+  const isQuota = status === 429 || /resource_exhausted|quota/i.test(msg);
+  if (!isQuota) return null;
+
+  const m = msg.match(/(?:retry in|resets in)\s+(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:([\d.]+)s)?/i);
+  let ms = 0;
+  if (m) ms = ((Number(m[1]) || 0) * 3600 + (Number(m[2]) || 0) * 60 + (Number(m[3]) || 0)) * 1000;
+  if (!ms) ms = 60 * 60 * 1000;
+  return Math.min(MAX_QUOTA_PAUSE_MS, Math.max(MIN_QUOTA_PAUSE_MS, Math.ceil(ms)));
+}
+
 function scheduleNextTick(delayMs = nextCycleDelayMs(consecutiveErrors)) {
   clearScheduledTimer();
   scheduledTimer = setTimeout(() => {
@@ -293,7 +315,12 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
     const uniqueIdeas = finalized.ideas;
     const s = finalized.stats;
     const totalFiltered =
-      s.rejectedNoEvidence + s.rejectedLowQuality + s.duplicates + s.similarToRejected + s.rejectedUnsupported;
+      s.rejectedNoEvidence +
+      s.rejectedLowQuality +
+      (s.rejectedNotSellable || 0) +
+      s.duplicates +
+      s.similarToRejected +
+      s.rejectedUnsupported;
     const filterNote = describeFilterStats(s);
     const aiUsage = combineUsage(aiResult.usage, finalized.usage);
 
@@ -375,10 +402,18 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
     const isStopped = !timedOut && (err?.name === 'AbortError' || err?.message === 'Auto-Radar scan cancelled.');
     // "Too few threads" just means a thin niche: move on at the normal pace.
     const isThinNiche = /^Too few distinct pain-point threads/.test(err?.message || '');
-    if (!isStopped && !isThinNiche) consecutiveErrors += 1;
+    // A used-up AI quota will not recover by retrying: wait until it resets.
+    const quotaMs = isStopped ? null : quotaPauseMs(err);
+    if (!isStopped && !isThinNiche && quotaMs === null) consecutiveErrors += 1;
 
     const latest = await getOrCreateConfig();
-    const nextRunAt = latest.enabled ? new Date(Date.now() + nextCycleDelayMs(consecutiveErrors)) : null;
+    const nextDelayMs = quotaMs ?? nextCycleDelayMs(consecutiveErrors);
+    const nextRunAt = latest.enabled ? new Date(Date.now() + nextDelayMs) : null;
+    if (quotaMs !== null) {
+      err = new Error(
+        `AI provider quota used up (the Gemini free tier allows only a few cycles a day). Pausing ${Math.round(quotaMs / 60000)} min.`
+      );
+    }
 
     const updatedRecentIndustries =
       targetIndustry && targetIndustry !== 'Custom Watchlist'
@@ -403,7 +438,9 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
             ? 'Stopped'
             : isThinNiche
               ? 'Too little evidence, moving to the next niche'
-              : 'Error on last run',
+              : quotaMs !== null
+                ? 'Waiting for AI quota to reset'
+                : 'Error on last run',
           lastError: err?.message || 'Auto-Radar cycle failed.',
           updatedAt: new Date(),
         },
@@ -425,7 +462,7 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
     }).catch(() => {});
 
     if (latest.enabled) {
-      scheduleNextTick();
+      scheduleNextTick(nextDelayMs);
     }
   } finally {
     clearTimeout(watchdog);

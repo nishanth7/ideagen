@@ -8,6 +8,7 @@ import {
   selectSemanticallyUnique,
 } from './ideaDedupeService.js';
 import { computePersonalFit, loadRejectedForDedupe } from './preferenceService.js';
+import { filterSellableIdeas } from './sellabilityService.js';
 
 const LEXICAL_POOL_SIZE = 300;
 const SEMANTIC_POOL_LIMIT = 5000;
@@ -102,28 +103,42 @@ async function semanticDedupe(candidates, signal) {
 }
 
 /**
- * Apply the evidence judge's verdicts. Unsupported ideas are dropped; if the
- * judge itself fails, ideas are kept and marked "unchecked".
+ * Apply the evidence judge's verdicts. Unsupported ideas and ideas nobody would
+ * pay for are dropped; if the judge itself fails, ideas are kept as "unchecked".
  */
 export function applyVerificationVerdicts(ideas, verdicts) {
   const kept = [];
   let rejected = 0;
+  let notSellable = 0;
   ideas.forEach((idea, i) => {
     const v = verdicts?.[i];
     if (!v) {
-      kept.push({ ...idea, verification: { status: 'unchecked', confidence: null, reason: '' } });
+      kept.push({
+        ...idea,
+        verification: { status: 'unchecked', confidence: null, reason: '', sellable: null, sellableReason: '' },
+      });
       return;
     }
     if (!v.supported) {
       rejected += 1;
       return;
     }
+    if (v.sellable === false) {
+      notSellable += 1;
+      return;
+    }
     kept.push({
       ...idea,
-      verification: { status: 'supported', confidence: v.confidence, reason: v.reason },
+      verification: {
+        status: 'supported',
+        confidence: v.confidence,
+        reason: v.reason,
+        sellable: v.sellable ?? null,
+        sellableReason: v.sellableReason || '',
+      },
     });
   });
-  return { ideas: kept, rejected };
+  return { ideas: kept, rejected, notSellable };
 }
 
 /**
@@ -143,6 +158,7 @@ export async function finalizeExtractedIdeas({
   const stats = {
     rejectedNoEvidence,
     rejectedLowQuality: 0,
+    rejectedNotSellable: 0,
     duplicates: 0,
     similarToRejected: 0,
     rejectedUnsupported: 0,
@@ -157,7 +173,11 @@ export async function finalizeExtractedIdeas({
   if (profile?.adapt?.minSolo) {
     gate.minSoloBuildability = Math.max(Number(process.env.QUALITY_MIN_SOLO) || 5, profile.adapt.minSolo);
   }
-  const { qualityIdeas, filteredLowQuality } = filterSoloQualityIdeas(ideas, gate);
+  // Sellability first: vendor bugs, consumer gripes, single-product evidence.
+  const sellable = filterSellableIdeas(ideas);
+  stats.rejectedNotSellable = sellable.rejected;
+
+  const { qualityIdeas, filteredLowQuality } = filterSoloQualityIdeas(sellable.ideas, gate);
   const minEvidence = profile?.adapt?.minEvidence || 0;
   const evidenceOk = qualityIdeas.filter((i) => (i.validationScorecard?.evidenceScore ?? 10) >= minEvidence);
   stats.rejectedLowQuality = filteredLowQuality + (qualityIdeas.length - evidenceOk.length);
@@ -191,6 +211,7 @@ export async function finalizeExtractedIdeas({
       const applied = applyVerificationVerdicts(current, result.verdicts);
       current = applied.ideas;
       stats.rejectedUnsupported = applied.rejected;
+      stats.rejectedNotSellable += applied.notSellable;
       stats.verification = 'done';
     } catch (err) {
       if (err?.name === 'AbortError' || signal?.aborted) throw err;
@@ -213,6 +234,7 @@ export async function finalizeExtractedIdeas({
 export function describeFilterStats(stats) {
   const parts = [];
   if (stats.rejectedNoEvidence) parts.push(`${stats.rejectedNoEvidence} without valid citations`);
+  if (stats.rejectedNotSellable) parts.push(`${stats.rejectedNotSellable} nobody would pay for`);
   if (stats.rejectedLowQuality) parts.push(`${stats.rejectedLowQuality} low-score`);
   if (stats.duplicates) parts.push(`${stats.duplicates} duplicate`);
   if (stats.similarToRejected) parts.push(`${stats.similarToRejected} similar to ideas you deleted`);

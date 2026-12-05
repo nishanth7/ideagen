@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { nextCycleDelayMs } from '../services/autoRadarService.js';
+import { nextCycleDelayMs, quotaPauseMs } from '../services/autoRadarService.js';
 import { broaderSearchQuery, simplifySearchQuery } from '../services/freeSearchService.js';
 import { DEFAULT_SEMANTIC_DUP_THRESHOLD, selectSemanticallyUnique } from '../services/ideaDedupeService.js';
 import {
@@ -103,5 +103,26 @@ describe('Reddit source helpers', () => {
       ['a1']
     );
     assert.deepEqual(listingToPosts(null), []);
+  });
+});
+
+describe('AI quota pause', () => {
+  const quotaErr = (message) => Object.assign(new Error(message), { status: 429 });
+
+  it('waits for the reset time the provider reports', () => {
+    assert.equal(quotaPauseMs(quotaErr('Quota exceeded... Please retry in 21m8.867561637s.')), 1268868);
+    assert.equal(quotaPauseMs(new Error('Individual quota reached. Resets in 2h30m0s.')), 9_000_000);
+  });
+
+  it('clamps to 5 minutes – 6 hours and defaults to 1 hour', () => {
+    assert.equal(quotaPauseMs(quotaErr('retry in 10s')), 5 * 60 * 1000);
+    assert.equal(quotaPauseMs(new Error('Individual quota reached. Resets in 70h26m18s.')), 6 * 60 * 60 * 1000);
+    assert.equal(quotaPauseMs(quotaErr('RESOURCE_EXHAUSTED')), 60 * 60 * 1000);
+  });
+
+  it('ignores errors that are not about quota', () => {
+    assert.equal(quotaPauseMs(new Error('fetch failed')), null);
+    assert.equal(quotaPauseMs(Object.assign(new Error('HTTP 503'), { status: 503 })), null);
+    assert.equal(quotaPauseMs(null), null);
   });
 });
