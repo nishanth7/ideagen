@@ -5,6 +5,7 @@ import { normalizeExtractedIdeas, normalizeVerificationVerdicts } from '../servi
 import { applyVerificationVerdicts } from '../services/ideaPipelineService.js';
 import {
   assessSellability,
+  evidenceIsProductReviewOnly,
   evidenceIsSingleProduct,
   filterSellableIdeas,
   hasSpendSignal,
@@ -54,11 +55,19 @@ describe('assessSellability', () => {
     assert.equal(assessSellability(good).sellable, true);
   });
 
-  it('rejects vendor bugs, consumer gripes, hobbyists and single-product evidence', () => {
+  it('rejects vendor bugs, consumer gripes, hobbyists, single-product and review-only evidence', () => {
     assert.equal(assessSellability({ ...good, problemType: 'vendor_bug' }).sellable, false);
     assert.equal(assessSellability({ ...good, problemType: 'consumer_annoyance' }).sellable, false);
     assert.equal(assessSellability({ ...good, buyerType: 'hobbyist' }).sellable, false);
     assert.equal(assessSellability({ ...good, sourceUrls: [`${RIVERSIDE}#a`, `${RIVERSIDE}#b`] }).sellable, false);
+    assert.equal(
+      assessSellability({
+        ...good,
+        sourceUrls: [`${RIVERSIDE}#a`, 'https://apps.apple.com/us/app/zencastr/id1520000000'],
+      }).sellable,
+      false
+    );
+    assert.equal(evidenceIsProductReviewOnly([`${RIVERSIDE}#a`, 'https://news.ycombinator.com/item?id=1']), false);
   });
 
   it('does not reject older ideas that lack the classification', () => {

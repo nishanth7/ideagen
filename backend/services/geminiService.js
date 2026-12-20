@@ -325,8 +325,22 @@ export async function callGeminiJson({ prompt, schema, temperature = 0.4, signal
  * Extract 2-4 Micro-SaaS opportunities from search snippets using Gemini structured outputs.
  */
 export async function extractMicroSaaSIdeas(niche, snippets, options = {}) {
-  const { signal, existingIdeas = [], industry = '', researchDepth = 'deep', preferenceGuidance = '' } = options;
-  const prompt = buildIdeaExtractionPrompt({ niche, snippets, existingIdeas, researchDepth, preferenceGuidance });
+  const {
+    signal,
+    existingIdeas = [],
+    industry = '',
+    researchDepth = 'deep',
+    preferenceGuidance = '',
+    searchEngine = 'free',
+  } = options;
+  const prompt = buildIdeaExtractionPrompt({
+    niche,
+    snippets,
+    existingIdeas,
+    researchDepth,
+    preferenceGuidance,
+    searchEngine,
+  });
 
   const { parsed, usage } = await callGeminiJson({
     prompt,

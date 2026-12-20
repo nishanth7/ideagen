@@ -94,6 +94,15 @@ export function evidenceIsSingleProduct(sourceUrls = []) {
 }
 
 /**
+ * True when every cited URL is an app-store review, repo issue, or plugin forum
+ * with zero open business-workflow discussion (Reddit, HN, StackExchange, VC, Web).
+ */
+export function evidenceIsProductReviewOnly(sourceUrls = []) {
+  if (!Array.isArray(sourceUrls) || sourceUrls.length === 0) return false;
+  return sourceUrls.every((url) => productKeyFromUrl(url) !== null);
+}
+
+/**
  * @returns {{ sellable: boolean, reason: string }}
  */
 export function assessSellability(idea) {
@@ -111,6 +120,12 @@ export function assessSellability(idea) {
   }
   if (evidenceIsSingleProduct(idea?.sourceUrls)) {
     return { sellable: false, reason: 'All evidence is complaints about one existing product' };
+  }
+  if (evidenceIsProductReviewOnly(idea?.sourceUrls)) {
+    return {
+      sellable: false,
+      reason: 'Evidence only cites app reviews or issue trackers; needs an open workflow discussion',
+    };
   }
   return { sellable: true, reason: '' };
 }

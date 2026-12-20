@@ -6,7 +6,9 @@ import { fetchIndustryPainSignals } from './freeSearchService.js';
 import {
   combineUsage,
   describeFilterStats,
+  enrichIdeasWithCompetitors,
   finalizeExtractedIdeas,
+  hasSufficientFreshSignal,
   loadRecentIdeasForDedupe,
 } from './ideaPipelineService.js';
 import { pickNextIndustryVertical } from './industryCatalog.js';
@@ -287,10 +289,59 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
       throw new Error(`Too few distinct pain-point threads found for "${targetNiche}" (${combinedSnippets.length}).`);
     }
 
+    const freshness = hasSufficientFreshSignal(combinedSnippets, existingIdeas);
+    if (!freshness.ok) {
+      await recordAutoUsage({ tavilyCredits: tavilyCreditsSpent });
+      const latestSkipped = await getOrCreateConfig();
+      const updatedRecentNiches = resolved.isAiDynamic
+        ? [targetNiche, ...(latestSkipped.recentAutoNiches || []).filter((n) => n !== targetNiche)].slice(0, 35)
+        : latestSkipped.recentAutoNiches || [];
+      const updatedRecentIndustries =
+        resolved.isAiDynamic && targetIndustry
+          ? [targetIndustry, ...(latestSkipped.recentIndustries || []).filter((i) => i !== targetIndustry)].slice(0, 12)
+          : latestSkipped.recentIndustries || [];
+      await AutoRadarConfig.updateOne(
+        { key: 'global' },
+        {
+          $set: {
+            nextNicheIndex: nextIndex,
+            recentAutoNiches: updatedRecentNiches,
+            recentIndustries: updatedRecentIndustries,
+            lastRunAt: new Date(),
+            nextRunAt: latestSkipped.enabled ? new Date(Date.now() + nextCycleDelayMs(0)) : null,
+            lastNiche: targetNiche,
+            lastIndustry: targetIndustry,
+            lastAiRationale: resolved.rationale,
+            lastStatus: `Skipped "${targetNiche}" pre-AI (${freshness.reason})`,
+            lastError: null,
+            updatedAt: new Date(),
+          },
+          $inc: { runsCompleted: 1 },
+        }
+      );
+      await AutoRadarRunLog.create({
+        industry: targetIndustry || '',
+        niche: targetNiche,
+        searchEngine: searchResult.sourceEngine || activeSearchEngine,
+        provider: config.provider || 'auto',
+        snippetsFound: combinedSnippets.length,
+        ideasSaved: 0,
+        duplicatesFiltered: 0,
+        tokensUsed: resolved.suggestionUsage?.totalTokens || 0,
+        tavilyCredits: tavilyCreditsSpent,
+        status: 'skipped',
+        rationale: resolved.rationale || null,
+        filterNote: freshness.reason,
+      }).catch(() => {});
+      if (latestSkipped.enabled) scheduleNextTick();
+      return getAutoRadarStatus();
+    }
+
     const aiResult = await extractIdeasWithProvider(targetNiche, combinedSnippets, {
       provider: config.provider || 'auto',
       industry: targetIndustry || '',
       researchDepth: 'deep',
+      searchEngine: activeSearchEngine,
       existingIdeas,
       preferenceGuidance: buildPreferenceGuidance(profile),
       signal,
@@ -312,7 +363,14 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
       profile,
       signal,
     });
-    const uniqueIdeas = finalized.ideas;
+    const activeProviderForEnrich = aiResult.fallbackUsed ? 'antigravity-cli' : config.provider || 'auto';
+    const enriched = await enrichIdeasWithCompetitors(finalized.ideas, {
+      provider: activeProviderForEnrich,
+      searchEngine: activeSearchEngine,
+      signal,
+    });
+    tavilyCreditsSpent += enriched.tavilyCreditsUsed || 0;
+    const uniqueIdeas = enriched.ideas;
     const s = finalized.stats;
     const totalFiltered =
       s.rejectedNoEvidence +
@@ -322,7 +380,7 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
       s.similarToRejected +
       s.rejectedUnsupported;
     const filterNote = describeFilterStats(s);
-    const aiUsage = combineUsage(aiResult.usage, finalized.usage);
+    const aiUsage = combineUsage(aiResult.usage, finalized.usage, enriched.usage);
 
     if (uniqueIdeas.length > 0) {
       await Idea.insertMany(uniqueIdeas);

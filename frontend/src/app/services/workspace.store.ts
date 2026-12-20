@@ -40,9 +40,10 @@ export class WorkspaceStore {
   readonly quickNiches = ['Embedded / IoT', 'Indian SMBs', 'Ed-Tech', 'Freelance Designers', 'Shopify Merchants'];
 
   readonly searchEngineOptions: { id: SearchEngineChoice; label: string; hint: string }[] = [
-    { id: 'free', label: 'Free Web', hint: '8 platforms · 0 credits' },
+    { id: 'free', label: 'Free Web', hint: '6 platforms · 0 credits' },
+    { id: 'vc', label: 'VC & Angel', hint: 'YC · Launch HN · TC · Crunchbase' },
     { id: 'tavily', label: 'Tavily', hint: 'Web + G2/Capterra' },
-    { id: 'hybrid', label: 'Hybrid', hint: 'Free platforms + Tavily' },
+    { id: 'hybrid', label: 'Hybrid', hint: 'Free + VC + Tavily' },
   ];
 
   readonly researchDepthOptions: { id: ResearchDepthChoice; label: string; hint: string }[] = [

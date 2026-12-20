@@ -300,6 +300,12 @@ export function inferPlatformFromUrl(url, fallbackQuery = '') {
   if (lower.includes('npmjs.com') || qLower.includes('npm')) {
     return 'npm Registry';
   }
+  if (lower.includes('ycombinator.com/rfs') || qLower.includes('yc rfs')) return 'YC RFS';
+  if (lower.includes('ycombinator.com/companies') || qLower.includes('yc startup')) return 'YC Startups';
+  if (lower.includes('techcrunch.com') || qLower.includes('techcrunch')) return 'TechCrunch Venture';
+  if (lower.includes('crunchbase.com') || qLower.includes('crunchbase')) return 'Crunchbase News';
+  if (lower.includes('sec.gov') || qLower.includes('form d')) return 'SEC Form D';
+  if (lower.includes('a16z.com') || lower.includes('nfx.com') || qLower.includes('vc thesis')) return 'VC Thesis';
   if (lower.includes('g2.com')) return 'G2 Reviews';
   if (lower.includes('capterra.com')) return 'Capterra';
   return 'Web Search';

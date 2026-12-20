@@ -1,5 +1,11 @@
 import { Idea } from '../models/Idea.js';
-import { embedTexts, embeddingsAvailable, verifyIdeasWithProvider } from './aiProviderService.js';
+import {
+  embedTexts,
+  embeddingsAvailable,
+  researchCompetitorsWithProvider,
+  verifyIdeasWithProvider,
+} from './aiProviderService.js';
+import { gatherLiveCompetitorSignals, verifyCompetitorProducts } from './competitorResearchService.js';
 import {
   filterDuplicateIdeas,
   filterSoloQualityIdeas,
@@ -7,8 +13,9 @@ import {
   ideaEmbeddingText,
   selectSemanticallyUnique,
 } from './ideaDedupeService.js';
+import { canonicalUrl } from './ideaNormalizer.js';
 import { computePersonalFit, loadRejectedForDedupe } from './preferenceService.js';
-import { filterSellableIdeas } from './sellabilityService.js';
+import { filterSellableIdeas, productKeyFromUrl } from './sellabilityService.js';
 
 const LEXICAL_POOL_SIZE = 300;
 const SEMANTIC_POOL_LIMIT = 5000;
@@ -229,6 +236,109 @@ export async function finalizeExtractedIdeas({
   }
 
   return { ideas: current, stats, usage };
+}
+
+/**
+ * Cheap pre-LLM check for Auto-Radar: skips extraction (saving ~35k tokens) when
+ * snippets lack >= 2 open discussions or mostly reuse URLs already saved in vault.
+ */
+export function hasSufficientFreshSignal(snippets = [], existingIdeas = []) {
+  const openSnippets = snippets.filter((s) => s?.url && productKeyFromUrl(s.url) === null);
+  if (openSnippets.length < 2) {
+    return { ok: false, reason: 'Too few open workflow discussions (only app reviews/issues found)' };
+  }
+
+  const savedUrls = new Set();
+  for (const idea of existingIdeas) {
+    for (const u of idea?.sourceUrls || []) {
+      const c = canonicalUrl(u);
+      if (c) savedUrls.add(c);
+    }
+  }
+
+  const freshOpen = openSnippets.filter((s) => !savedUrls.has(canonicalUrl(s.url)));
+  if (freshOpen.length < 2) {
+    return { ok: false, reason: 'All open discussion threads in this niche were already mined' };
+  }
+
+  return { ok: true, reason: '' };
+}
+
+/**
+ * Auto-populate verified similarProducts, ourAdvantageSummary, and revenuePotential
+ * on the 1-3 surviving ideas before saving so users get real competitor proof immediately.
+ */
+export async function enrichIdeasWithCompetitors(
+  ideas = [],
+  { provider = 'auto', searchEngine = 'free', signal, maxIdeas = 3 } = {}
+) {
+  if (!Array.isArray(ideas) || ideas.length === 0 || process.env.AUTO_ENRICH_COMPETITORS === 'false') {
+    return { ideas, usage: null, tavilyCreditsUsed: 0 };
+  }
+
+  const includeTavily = searchEngine === 'tavily' || searchEngine === 'hybrid';
+  const targets = ideas.slice(0, maxIdeas);
+  let totalCredits = 0;
+  const usages = [];
+
+  const settled = await Promise.allSettled(
+    targets.map(async (idea) => {
+      const { snippets, tavilyCreditsUsed } = await gatherLiveCompetitorSignals(idea, {
+        includeTavily,
+        signal,
+      });
+      totalCredits += tavilyCreditsUsed || 0;
+
+      const aiRes = await researchCompetitorsWithProvider({
+        idea,
+        competitorSnippets: snippets,
+        provider,
+        signal,
+      });
+      if (aiRes?.usage) usages.push(aiRes.usage);
+
+      const evidenceAsSignals = (idea.evidenceQuotes || []).map((q) => ({
+        source: 'Idea evidence',
+        name: '',
+        url: q.url,
+        summary: q.quote,
+      }));
+      const { products: verifiedProducts } = await verifyCompetitorProducts(
+        aiRes.similarProducts,
+        [...snippets, ...evidenceAsSignals],
+        { signal }
+      );
+
+      return {
+        ...idea,
+        similarProducts: verifiedProducts,
+        ourAdvantageSummary: aiRes.ourAdvantageSummary || idea.ourAdvantageSummary,
+        revenuePotential: aiRes.revenuePotential || idea.revenuePotential,
+        incumbentTools:
+          verifiedProducts.length > 0 && (!idea.incumbentTools || idea.incumbentTools.length === 0)
+            ? verifiedProducts.map((p) => p.name).slice(0, 4)
+            : idea.incumbentTools,
+        competitorsResearchedAt: new Date(),
+      };
+    })
+  );
+
+  if (signal?.aborted) {
+    const aborted = settled.find((r) => r.status === 'rejected' && r.reason?.name === 'AbortError');
+    if (aborted) throw aborted.reason;
+  }
+
+  const enriched = ideas.map((orig, idx) => {
+    if (idx >= targets.length) return orig;
+    const outcome = settled[idx];
+    return outcome?.status === 'fulfilled' ? outcome.value : orig;
+  });
+
+  return {
+    ideas: enriched,
+    usage: combineUsage(...usages),
+    tavilyCreditsUsed: totalCredits,
+  };
 }
 
 export function describeFilterStats(stats) {

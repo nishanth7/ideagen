@@ -47,7 +47,7 @@ const autoRadarConfigSchema = new mongoose.Schema({
   },
   searchEngine: {
     type: String,
-    enum: ['free', 'tavily', 'hybrid'],
+    enum: ['free', 'tavily', 'hybrid', 'vc'],
     default: 'free',
   },
   lastRunAt: {

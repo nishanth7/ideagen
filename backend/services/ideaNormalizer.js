@@ -65,13 +65,27 @@ export function formatEvidenceSnippets(snippets = [], researchDepth = 'deep') {
     .slice(0, limits.maxTotalChars);
 }
 
+const VC_PLATFORMS = new Set([
+  'YC Startups',
+  'YC RFS',
+  'TechCrunch Venture',
+  'Crunchbase News',
+  'SEC Form D',
+  'VC Thesis',
+]);
+
 export function buildIdeaExtractionPrompt({
   niche,
   snippets = [],
   existingIdeas = [],
   researchDepth = 'deep',
   preferenceGuidance = '',
+  searchEngine = 'free',
 }) {
+  const hasVcSignals =
+    searchEngine === 'vc' ||
+    snippets.some((s) => VC_PLATFORMS.has(s?.platform) || /VC (Funded|Graveyard)/i.test(String(s?.content || '')));
+
   const existingNote = existingIdeas.length
     ? [
         ``,
@@ -87,11 +101,19 @@ export function buildIdeaExtractionPrompt({
     `If the evidence only supports 1 solid idea, return 1. Never pad the list with weak or speculative ideas.`,
     ``,
     `EVIDENCE RULES (most important):`,
-    `- Every idea MUST cite 1-4 sourceUrls copied EXACTLY from the "URL:" lines below. Prefer ideas backed by 2+ independent snippets.`,
-    `- Only use snippets where real users/practitioners describe the problem. Ignore vendor marketing, product launches, and listicles.`,
+    `- Every idea MUST cite 1-4 sourceUrls copied EXACTLY from the "URL:" lines below. Strongly prefer ideas corroborated by 2+ independent sources/platforms (cross-checked demand, not a single passing post).`,
+    `- Only use snippets where real users, buyers, or launch discussions reveal concrete workflow pain or funded market gaps. Ignore generic SEO listicles.`,
     `- incumbentTools: only tools actually NAMED in the snippets (or "spreadsheets"/"email"). Do not add tools from memory.`,
     `- Do not invent statistics, prices users pay, or time wasted that is not in the snippets.`,
     `- Prefer recent snippets and ones with more upvotes/replies; treat old or zero-engagement posts as weaker evidence.`,
+    ...(hasVcSignals
+      ? [
+          ``,
+          `VC & ANGEL TRANSLATION LENS (translate funded startups into REALISTIC solo Micro-SaaS):`,
+          `- Do NOT pitch complex enterprise, biotech, hardware, or VC-only platforms a solo developer cannot build or sell.`,
+          `- Instead use two solo wedges: (1) SMB Unbundle — if a YC/VC-funded startup sells bloated or $500+/mo enterprise software, propose the simple $19–$49/mo self-serve single-workflow tool for freelancers and 1–15 person businesses; (2) VC Graveyard / Launch Critique — if an inactive startup or Launch HN comments show real demand that lacked billion-dollar venture scale, propose a lean bootstrapped SaaS version.`,
+        ]
+      : []),
     ``,
     `SELLABILITY RULES (an idea nobody will pay for is worthless — return fewer ideas, or none, rather than weak ones):`,
     `- The buyer must be a business or a working professional (freelancer, agency, shop, clinic, contractor) who loses money or billable time to this problem. Skip consumer and hobby annoyances.`,

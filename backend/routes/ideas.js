@@ -20,6 +20,7 @@ import { gatherLiveCompetitorSignals, verifyCompetitorProducts } from '../servic
 import {
   combineUsage,
   describeFilterStats,
+  enrichIdeasWithCompetitors,
   finalizeExtractedIdeas,
   loadRecentIdeasForDedupe,
 } from '../services/ideaPipelineService.js';
@@ -119,7 +120,8 @@ function parseScanRequest(body = {}) {
 }
 
 function searchEngineLabel(searchEngine, researchDepth) {
-  if (searchEngine === 'hybrid') return 'Hybrid Deep (Free Platforms + Tavily Web)';
+  if (searchEngine === 'hybrid') return 'Hybrid Deep (Free + VC + Tavily Web)';
+  if (searchEngine === 'vc') return 'VC & Angel Radar (YC · Launch HN · TC · Crunchbase · 0 credits)';
   if (searchEngine === 'tavily') return 'Tavily Deep Search';
   return researchDepth === 'deep' ? 'Free Web Deep Radar (6 platforms · 0 credits)' : 'Free Web Radar (0 credits)';
 }
@@ -212,6 +214,7 @@ async function runResearchScan({ niche, provider, searchEngine, researchDepth, s
     const aiResult = await extractIdeasWithProvider(niche, searchResult.snippets, {
       provider,
       researchDepth,
+      searchEngine,
       existingIdeas,
       preferenceGuidance: buildPreferenceGuidance(profile),
       signal,
@@ -245,17 +248,36 @@ async function runResearchScan({ niche, provider, searchEngine, researchDepth, s
     });
     aiUsage = combineUsage(aiUsage, finalized.usage);
 
+    let enrichedIdeas = finalized.ideas;
+    if (enrichedIdeas.length > 0 && !signal?.aborted) {
+      emit('progress', {
+        stage: 'analyzing',
+        percent: 85,
+        message: `Checking live competitors, pricing & revenue for ${enrichedIdeas.length} surviving idea(s)...`,
+        tavilyCreditsUsed: tavilyCreditsSpent,
+        snippetsFound: searchResult.snippets.length,
+      });
+      const enriched = await enrichIdeasWithCompetitors(enrichedIdeas, {
+        provider: aiResult.fallbackUsed ? 'antigravity-cli' : provider,
+        searchEngine,
+        signal,
+      });
+      enrichedIdeas = enriched.ideas;
+      tavilyCreditsSpent += enriched.tavilyCreditsUsed || 0;
+      aiUsage = combineUsage(aiUsage, enriched.usage);
+    }
+
     const filterNote = describeFilterStats(finalized.stats);
     emit('progress', {
       stage: 'saving',
       percent: 90,
-      message: `Saving ${finalized.ideas.length} verified opportunities${filterNote ? ` (filtered: ${filterNote})` : ''}...`,
+      message: `Saving ${enrichedIdeas.length} verified opportunities${filterNote ? ` (filtered: ${filterNote})` : ''}...`,
       tavilyCreditsUsed: tavilyCreditsSpent,
       snippetsFound: searchResult.snippets.length,
       geminiUsage: aiUsage,
     });
 
-    const savedIdeas = finalized.ideas.length > 0 ? await Idea.insertMany(finalized.ideas) : [];
+    const savedIdeas = enrichedIdeas.length > 0 ? await Idea.insertMany(enrichedIdeas) : [];
     completed = true;
 
     await recordUsage({ tavilyCredits: tavilyCreditsSpent, geminiUsage: aiUsage, completedScan: true });

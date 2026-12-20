@@ -355,10 +355,24 @@ async function runAgyPrompt({ promptInstruction, schemaPath, signal }) {
  * Extract Micro-SaaS opportunities using Antigravity CLI (`agy`) in headless print mode.
  */
 export async function extractIdeasWithAntigravityCli(niche, snippets, options = {}) {
-  const { signal, existingIdeas = [], industry = '', researchDepth = 'deep', preferenceGuidance = '' } = options;
+  const {
+    signal,
+    existingIdeas = [],
+    industry = '',
+    researchDepth = 'deep',
+    preferenceGuidance = '',
+    searchEngine = 'free',
+  } = options;
 
   const { envelope, usage } = await runAgyPrompt({
-    promptInstruction: buildIdeaExtractionPrompt({ niche, snippets, existingIdeas, researchDepth, preferenceGuidance }),
+    promptInstruction: buildIdeaExtractionPrompt({
+      niche,
+      snippets,
+      existingIdeas,
+      researchDepth,
+      preferenceGuidance,
+      searchEngine,
+    }),
     schemaPath: SCHEMA_PATH,
     signal,
   });

@@ -88,13 +88,17 @@ export interface Idea {
 }
 
 export type AiProviderChoice = 'auto' | 'gemini' | 'antigravity-cli';
-export type SearchEngineChoice = 'free' | 'tavily' | 'hybrid';
+export type SearchEngineChoice = 'free' | 'tavily' | 'hybrid' | 'vc';
 export type ResearchDepthChoice = 'deep' | 'standard';
 export type DiscoveryModeChoice = 'ai-dynamic' | 'watchlist';
 
 export interface SearchEngineCapabilities {
   defaultSearchEngine: SearchEngineChoice;
   free: {
+    available: boolean;
+    label: string;
+  };
+  vc?: {
     available: boolean;
     label: string;
   };

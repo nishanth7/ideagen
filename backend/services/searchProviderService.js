@@ -1,9 +1,10 @@
 import { TavilyResult } from '../models/TavilyResult.js';
 import { searchPainPoints as searchWithTavily } from './tavilyService.js';
 import { searchPainPointsFree, selectBalancedSnippets, toSnippet } from './freeSearchService.js';
+import { searchVcAndAngelSignals } from './vcAngelSearchService.js';
 import { inferPlatformFromUrl } from './webFetchUtils.js';
 
-export const VALID_SEARCH_ENGINES = new Set(['free', 'tavily', 'hybrid']);
+export const VALID_SEARCH_ENGINES = new Set(['free', 'tavily', 'hybrid', 'vc']);
 
 export async function saveSearchResults(niche, snippets, sourceEngine = 'free') {
   if (!Array.isArray(snippets) || snippets.length === 0) {
@@ -52,7 +53,11 @@ export function getSearchEngineCapabilities() {
     defaultSearchEngine,
     free: {
       available: true,
-      label: 'Free Web Radar (7+ Platforms · 0 credits)',
+      label: 'Free Web Radar (6 Platforms · 0 credits)',
+    },
+    vc: {
+      available: true,
+      label: 'VC & Angel Radar (YC · Launch HN · TC · Crunchbase · 0 cr)',
     },
     tavily: {
       available: tavilyAvailable,
@@ -60,13 +65,13 @@ export function getSearchEngineCapabilities() {
     },
     hybrid: {
       available: tavilyAvailable,
-      label: 'Hybrid Deep (All Platforms + Tavily)',
+      label: 'Hybrid Deep (Free + VC + Tavily)',
     },
   };
 }
 
 /**
- * Run multi-platform pain-point search using Free Web Radar, Tavily API, or Hybrid Deep mode.
+ * Run multi-platform pain-point search using Free Web Radar, VC & Angel Radar, Tavily API, or Hybrid Deep mode.
  * @param {string} niche
  * @param {{ searchEngine?: string, researchDepth?: 'deep' | 'standard', signal?: AbortSignal, onQueryComplete?: Function }} [options]
  */
@@ -74,6 +79,10 @@ export async function searchPainPointsWithEngine(niche, options = {}) {
   const requested = (options.searchEngine || process.env.SEARCH_ENGINE || 'free').trim().toLowerCase();
   const engine = VALID_SEARCH_ENGINES.has(requested) ? requested : 'free';
   const deep = (options.researchDepth || 'deep') !== 'standard';
+
+  if (engine === 'vc') {
+    return searchVcAndAngelSignals(niche, options);
+  }
 
   if (engine === 'tavily') {
     const res = await searchWithTavily(niche, options);
@@ -86,16 +95,18 @@ export async function searchPainPointsWithEngine(niche, options = {}) {
       return searchPainPointsFree(niche, options);
     }
 
-    const [freeOutcome, tavilyOutcome] = await Promise.allSettled([
+    const [freeOutcome, tavilyOutcome, vcOutcome] = await Promise.allSettled([
       searchPainPointsFree(niche, options),
       searchWithTavily(niche, { ...options, onQueryComplete: undefined }),
+      searchVcAndAngelSignals(niche, { ...options, includeTavily: false, onQueryComplete: undefined }),
     ]);
 
     const freeSnippets = freeOutcome.status === 'fulfilled' ? freeOutcome.value.snippets : [];
     const tavilySnippets = tavilyOutcome.status === 'fulfilled' ? tavilyOutcome.value.snippets : [];
+    const vcSnippets = vcOutcome.status === 'fulfilled' ? vcOutcome.value.snippets : [];
     const creditsUsed = tavilyOutcome.status === 'fulfilled' ? tavilyOutcome.value.creditsUsed : 0;
 
-    if (freeSnippets.length === 0 && tavilySnippets.length === 0) {
+    if (freeSnippets.length === 0 && tavilySnippets.length === 0 && vcSnippets.length === 0) {
       throw new Error(
         freeOutcome.reason?.message || tavilyOutcome.reason?.message || 'Hybrid deep search returned no results.'
       );
@@ -103,7 +114,7 @@ export async function searchPainPointsWithEngine(niche, options = {}) {
 
     const merged = [];
     const seenUrls = new Set();
-    for (const s of [...tavilySnippets, ...freeSnippets]) {
+    for (const s of [...tavilySnippets, ...freeSnippets, ...vcSnippets]) {
       if (!s?.url || seenUrls.has(s.url)) continue;
       seenUrls.add(s.url);
       merged.push({
@@ -119,6 +130,9 @@ export async function searchPainPointsWithEngine(niche, options = {}) {
       ...(freeOutcome.status === 'fulfilled'
         ? freeOutcome.value.sourceStatus || []
         : [{ source: 'Free Web Radar', ok: false, count: 0, error: freeOutcome.reason?.message || 'failed' }]),
+      ...(vcOutcome.status === 'fulfilled'
+        ? vcOutcome.value.sourceStatus || []
+        : [{ source: 'VC & Angel Radar', ok: false, count: 0, error: vcOutcome.reason?.message || 'failed' }]),
       ...(tavilyOutcome.status === 'fulfilled'
         ? tavilyOutcome.value.sourceStatus || []
         : [{ source: 'Tavily Web Search', ok: false, count: 0, error: tavilyOutcome.reason?.message || 'failed' }]),
@@ -130,6 +144,7 @@ export async function searchPainPointsWithEngine(niche, options = {}) {
       creditsUsed,
       queriesExecuted:
         (freeOutcome.status === 'fulfilled' ? freeOutcome.value.queriesExecuted : 0) +
+        (vcOutcome.status === 'fulfilled' ? vcOutcome.value.queriesExecuted : 0) +
         (tavilyOutcome.status === 'fulfilled' ? tavilyOutcome.value.queriesExecuted : 0),
       sourceEngine: 'hybrid',
       researchDepth: deep ? 'deep' : 'standard',

@@ -35,7 +35,7 @@ const TAVILY_TIMEOUT_MS = 30_000;
 /**
  * POST to Tavily with a hard timeout and retry on 429/5xx (failed calls are not billed).
  */
-async function tavilyPost(body, { signal, timeoutMs = TAVILY_TIMEOUT_MS } = {}) {
+export async function tavilyPost(body, { signal, timeoutMs = TAVILY_TIMEOUT_MS } = {}) {
   return withRetry(
     async () => {
       const t = withTimeoutSignal(signal, timeoutMs);
