@@ -233,6 +233,7 @@ async function runResearchScan({ niche, provider, searchEngine, researchDepth, s
     const finalized = await finalizeExtractedIdeas({
       ideas: aiResult.ideas,
       existingIdeas,
+      sourceSnippets: searchResult.snippets,
       rejectedNoEvidence: aiResult.rejectedNoEvidence || 0,
       provider: aiResult.fallbackUsed ? 'antigravity-cli' : provider,
       profile,
@@ -413,7 +414,8 @@ router.post('/research', async (req, res, next) => {
 router.get('/ideas', async (req, res, next) => {
   try {
     const filter = {};
-    const { niche, bookmarked, q, minScore, sort, page, limit } = req.query;
+    const { niche, bookmarked, q, minScore, minTotalScore, verified, hasPaymentProof, minSources, sort, page, limit } =
+      req.query;
 
     if (typeof niche === 'string' && niche.trim()) {
       const escaped = niche.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -424,9 +426,29 @@ router.get('/ideas', async (req, res, next) => {
       filter.isBookmarked = true;
     }
 
+    if (verified === 'true') {
+      filter['verification.status'] = 'supported';
+    }
+
+    if (hasPaymentProof === 'true') {
+      filter.paymentEvidence = { $exists: true, $ne: '' };
+    }
+
+    const parsedMinSources = Number(minSources);
+    if (Number.isFinite(parsedMinSources) && parsedMinSources >= 2) {
+      filter.$expr = {
+        $gte: [{ $size: { $ifNull: ['$sourceUrls', []] } }, Math.min(10, Math.floor(parsedMinSources))],
+      };
+    }
+
     const parsedMinScore = Number(minScore);
     if (Number.isFinite(parsedMinScore) && parsedMinScore >= 1) {
       filter.willingnessToPayScore = { $gte: parsedMinScore };
+    }
+
+    const parsedMinTotalScore = Number(minTotalScore);
+    if (Number.isFinite(parsedMinTotalScore) && parsedMinTotalScore >= 5) {
+      filter['validationScorecard.totalScore'] = { $gte: Math.min(50, Math.floor(parsedMinTotalScore)) };
     }
 
     if (typeof q === 'string' && q.trim()) {

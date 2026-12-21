@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import {
   blendTotalScore,
   buildIdeaExtractionPrompt,
+  buildIdeaVerificationPrompt,
   canonicalUrl,
   computeEvidenceScore,
   filterToolsMentionedInEvidence,
@@ -56,7 +57,7 @@ const rawIdea = (overrides = {}) => ({
   sourceUrls: ['https://reddit.com/r/Bookkeeping/comments/abc/chasing_receipts'],
   problemType: 'workflow_gap',
   buyerType: 'business',
-  paymentEvidence: 'We pay a VA 6 hours a month just to chase receipts.',
+  paymentEvidence: 'I spend 5 hours a week manually chasing receipts by email.',
   ...overrides,
 });
 
@@ -111,9 +112,9 @@ describe('normalizeExtractedIdeas', () => {
     assert.equal(sc.totalScore, blendTotalScore(sc.modelScore, sc.evidenceScore));
   });
 
-  it('clamps out-of-range model scores', () => {
+  it('clamps out-of-range model scores and preserves firstCustomerChannel', () => {
     const { ideas } = normalizeExtractedIdeas(
-      [rawIdea({ painFrequency: 99, soloBuildability: -3 })],
+      [rawIdea({ painFrequency: 99, soloBuildability: -3, firstCustomerChannel: '  r/Bookkeeping  ' })],
       'receipt chasing',
       snippets,
       '',
@@ -121,6 +122,7 @@ describe('normalizeExtractedIdeas', () => {
     );
     assert.equal(ideas[0].validationScorecard.painFrequency, 10);
     assert.equal(ideas[0].validationScorecard.soloBuildability, 1);
+    assert.equal(ideas[0].firstCustomerChannel, 'r/Bookkeeping');
   });
 });
 
@@ -171,6 +173,28 @@ describe('normalizeVerificationVerdicts', () => {
       sellable: true,
       sellableReason: '',
     });
+  });
+});
+
+describe('buildIdeaVerificationPrompt', () => {
+  it('uses full sourceSnippets context (including top replies) when available', () => {
+    const longSnippet = {
+      ...snippets[0],
+      content: `${'x'.repeat(450)} | Top replies: We pay $49/mo and still miss receipts.`,
+    };
+    const prompt = buildIdeaVerificationPrompt({
+      ideas: [
+        {
+          targetCustomer: 'Bookkeepers',
+          problemSummary: 'Chasing receipts',
+          proposedMicroSaaS: 'Portal',
+          monetizationModel: '$29/mo',
+          evidenceQuotes: [{ url: longSnippet.url, quote: 'short truncated quote' }],
+        },
+      ],
+      sourceSnippets: [longSnippet],
+    });
+    assert.match(prompt, /Top replies: We pay \$49\/mo/);
   });
 });
 

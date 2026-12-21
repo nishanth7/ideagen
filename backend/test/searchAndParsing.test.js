@@ -15,9 +15,11 @@ describe('relevance filter', () => {
     assert.deepEqual(nicheTokens('HVAC estimates'), ['hvac', 'estimate']);
   });
 
-  it('requires the niche to be mentioned', () => {
+  it('requires the niche to be mentioned with word-start boundaries', () => {
     assert.equal(isRelevantToNiche('Our dental office billing is a mess', 'dental billing'), true);
     assert.equal(isRelevantToNiche('My cat ate my homework', 'dental billing'), false);
+    assert.equal(isRelevantToNiche('HVAC estimates take too long', 'HVAC estimate'), true);
+    assert.equal(isRelevantToNiche('I hit a JavaScript syntax error', 'tax'), false);
     assert.equal(isRelevantToNiche('anything', 'the app'), true);
   });
 });

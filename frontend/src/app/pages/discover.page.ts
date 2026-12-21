@@ -31,7 +31,7 @@ import { WorkspaceStore } from '../services/workspace.store';
               name="nicheQuery"
               [ngModel]="ws.nicheQuery()"
               (ngModelChange)="ws.nicheQuery.set($event)"
-              placeholder="Enter a niche, e.g. Embedded / IoT, Dental clinics, Indian SMBs"
+              placeholder="Enter a B2B workflow niche, e.g. receipt chasing, Shopify returns, HVAC estimating"
               autocomplete="off"
               aria-label="Target niche"
               [disabled]="ws.isScanning()"

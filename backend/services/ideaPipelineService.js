@@ -6,6 +6,7 @@ import {
   verifyIdeasWithProvider,
 } from './aiProviderService.js';
 import { gatherLiveCompetitorSignals, verifyCompetitorProducts } from './competitorResearchService.js';
+import { scorePainSignal } from './freeSearchService.js';
 import {
   filterDuplicateIdeas,
   filterSoloQualityIdeas,
@@ -156,6 +157,7 @@ export function applyVerificationVerdicts(ideas, verdicts) {
 export async function finalizeExtractedIdeas({
   ideas = [],
   existingIdeas = [],
+  sourceSnippets = [],
   rejectedNoEvidence = 0,
   provider = 'auto',
   profile = null,
@@ -216,7 +218,7 @@ export async function finalizeExtractedIdeas({
   if (useAi && current.length > 0 && process.env.VERIFY_IDEAS !== 'false') {
     try {
       onStage?.('verifying', `Fact-checking ${current.length} idea(s) against their cited evidence...`);
-      const result = await verifyIdeasWithProvider({ ideas: current, provider, signal });
+      const result = await verifyIdeasWithProvider({ ideas: current, sourceSnippets, provider, signal });
       usage = result.usage;
       const applied = applyVerificationVerdicts(current, result.verdicts);
       current = applied.ideas;
@@ -262,6 +264,23 @@ export function hasSufficientFreshSignal(snippets = [], existingIdeas = []) {
   const freshOpen = openSnippets.filter((s) => !savedUrls.has(canonicalUrl(s.url)));
   if (freshOpen.length < 2) {
     return { ok: false, reason: 'All open discussion threads in this niche were already mined' };
+  }
+
+  const hasText = freshOpen.some((s) => String(s.title || s.content || '').trim().length > 0);
+  if (hasText) {
+    const MIN_PAIN_SCORE_FOR_AI = 4;
+    const isVcSignal = (s) =>
+      ['YC Startups', 'YC RFS', 'TechCrunch Venture', 'Crunchbase News', 'VC Thesis'].includes(s?.platform) ||
+      /VC (Funded|Graveyard)/i.test(String(s?.content || ''));
+    const strongFresh = freshOpen.filter(
+      (s) => isVcSignal(s) || scorePainSignal(`${s.title || ''} ${s.content || ''}`) >= MIN_PAIN_SCORE_FOR_AI
+    );
+    if (strongFresh.length < 2) {
+      return {
+        ok: false,
+        reason: 'Fresh threads lack enough concrete pain or workaround signal to spend AI tokens',
+      };
+    }
   }
 
   return { ok: true, reason: '' };

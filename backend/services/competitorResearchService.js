@@ -1,5 +1,6 @@
 import { searchCompetitorWebWithTavily } from './tavilyService.js';
 import { canonicalUrl } from './ideaNormalizer.js';
+import { fetchRedditThreadComments, searchRedditPosts } from './redditSourceService.js';
 import { fetchJsonSafe, hostnameOf, stripHtml, urlLooksAlive, withStackExchangeKey } from './webFetchUtils.js';
 
 // Hosts that list many different products: matching on host alone proves nothing.
@@ -262,12 +263,8 @@ async function searchHackerNewsCompetitors(query, signal) {
 }
 
 async function searchRedditAlternatives(query, signal) {
-  const data = await fetchJsonSafe(
-    `https://api.pullpush.io/reddit/search/submission/?q=${encodeURIComponent(`${query} software alternative`)}&size=8`,
-    { signal }
-  );
-  const posts = Array.isArray(data?.data) ? data.data : [];
-  const items = posts
+  const posts = await searchRedditPosts({ query: `${query} software alternative`, size: 8, signal });
+  const items = (Array.isArray(posts) ? posts : [])
     .map((p) => {
       const title = stripHtml(p.title || '');
       const body = stripHtml(p.selftext || '');
@@ -287,10 +284,7 @@ async function searchRedditAlternatives(query, signal) {
   const withIds = items.filter((it) => it.postId).slice(0, 2);
   const commentBatches = await Promise.allSettled(
     withIds.map((it) =>
-      fetchJsonSafe(`https://api.pullpush.io/reddit/search/comment/?link_id=${encodeURIComponent(it.postId)}&size=6`, {
-        signal,
-        timeoutMs: 6000,
-      }).then((cData) => ({ it, comments: cData?.data || [] }))
+      fetchRedditThreadComments(it.postId, { size: 6, signal }).then((comments) => ({ it, comments }))
     )
   );
 

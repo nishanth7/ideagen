@@ -83,26 +83,48 @@ export function pickNextIndustryVertical(recentIndustries = [], picker = null) {
 
 /**
  * Find matching subreddits for a user-supplied niche string (if any).
+ * Scores verticals by exact seed-topic phrase match or multi-token overlap
+ * so generic single words like "client" don't spray across unrelated industries.
  * @param {string} niche
  * @returns {string[]}
  */
 export function matchSubredditsForNiche(niche) {
-  const lower = String(niche || '').toLowerCase();
-  const matches = new Set();
+  const lower = String(niche || '')
+    .toLowerCase()
+    .trim();
+  if (!lower) return [];
+  const nicheWords = new Set(
+    lower.split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && w !== 'software' && w !== 'client')
+  );
 
+  const scored = [];
   for (const v of INDUSTRY_VERTICALS) {
-    const tokens = [
-      ...v.industry.toLowerCase().split(/[^a-z0-9]+/),
-      ...v.seedTopics
-        .join(' ')
-        .toLowerCase()
-        .split(/[^a-z0-9]+/),
-    ].filter((t) => t.length >= 4);
+    const exactTopicHit = v.seedTopics.some((t) => lower.includes(t.toLowerCase()));
+    const verticalTokens = new Set(
+      [
+        ...v.industry.toLowerCase().split(/[^a-z0-9]+/),
+        ...v.seedTopics
+          .join(' ')
+          .toLowerCase()
+          .split(/[^a-z0-9]+/),
+      ].filter((t) => t.length >= 4 && t !== 'software' && t !== 'client' && t !== 'small' && t !== 'team')
+    );
 
-    if (tokens.some((t) => lower.includes(t))) {
-      for (const sub of v.subreddits) matches.add(sub);
+    let tokenHits = 0;
+    for (const w of nicheWords) {
+      if (verticalTokens.has(w)) tokenHits += 1;
+    }
+
+    const score = (exactTopicHit ? 4 : 0) + tokenHits;
+    if (exactTopicHit || tokenHits >= 2 || (nicheWords.size === 1 && tokenHits === 1)) {
+      scored.push({ subreddits: v.subreddits, score });
     }
   }
 
+  scored.sort((a, b) => b.score - a.score);
+  const matches = new Set();
+  for (const item of scored) {
+    for (const sub of item.subreddits) matches.add(sub);
+  }
   return [...matches].slice(0, 3);
 }

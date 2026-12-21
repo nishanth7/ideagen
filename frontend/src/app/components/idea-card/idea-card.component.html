@@ -63,22 +63,28 @@
   }
 
   <div class="monetization-row">
+    @if (idea.paymentEvidence) {
+      <div class="advantage-callout">
+        <span class="advantage-tag">Proof they pay</span>
+        <p>{{ idea.paymentEvidence }}</p>
+      </div>
+    }
     <div class="monetization-top">
       <div>
         <span class="monetization-label">Pricing &amp; Model</span>
         <span class="monetization-value">{{ idea.monetizationModel }}</span>
       </div>
-      @if (idea.revenuePotential) {
+      @if (idea.revenuePotential && idea.paymentEvidence) {
         <div class="revenue-target-chip">
           <span class="monetization-label">Est. Solo Revenue</span>
           <span class="revenue-value">{{ idea.revenuePotential }}</span>
         </div>
       }
     </div>
-    @if (idea.paymentEvidence) {
+    @if (idea.firstCustomerChannel) {
       <div class="advantage-callout">
-        <span class="advantage-tag">Proof they pay</span>
-        <p>{{ idea.paymentEvidence }}</p>
+        <span class="advantage-tag">First 10 Buyers</span>
+        <p>{{ idea.firstCustomerChannel }}</p>
       </div>
     }
     @if (idea.ourAdvantageSummary) {

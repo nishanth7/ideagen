@@ -53,11 +53,19 @@ const WORKAROUND_SIGNALS = [
   'per month',
   '/mo',
   'paying for',
+  'currently paying',
+  'looking for alternative',
+  'looking for an alternative',
+  'hired a freelancer',
+  'hired a va',
+  'budget for',
+  'is there a saas',
   'manual entry',
   'copy paste',
   'copy-paste',
   'willing to pay',
   'switched to',
+  'switched from',
 ];
 
 // Context showing the person runs a business or bills for their time, so a fix
@@ -217,15 +225,21 @@ export function nicheTokens(niche) {
   ];
 }
 
+function escapeRegex(text) {
+  return String(text || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 /**
- * True when the text mentions enough of the niche to be about it.
+ * True when the text mentions enough of the niche to be about it (using
+ * word-start boundaries so "tax" doesn't match "syntax", while singular
+ * "estimate" still matches "estimates").
  * One-token niches need that token; longer niches need at least half (min 1).
  */
 export function isRelevantToNiche(text, niche) {
   const tokens = nicheTokens(niche);
   if (tokens.length === 0) return true;
-  const lower = String(text || '').toLowerCase();
-  const hits = tokens.filter((t) => lower.includes(t)).length;
+  const hay = String(text || '');
+  const hits = tokens.filter((t) => new RegExp(`\\b${escapeRegex(t)}`, 'i').test(hay)).length;
   const needed = tokens.length === 1 ? 1 : Math.max(1, Math.ceil(tokens.length / 2));
   return hits >= needed;
 }
@@ -303,9 +317,10 @@ function pushRedditPost(items, post, queryLabel, { bonusScore = 0, niche, commun
 
   const relevant = isRelevantToNiche(combined, niche);
   // Keyword-search hits must actually be about the niche. Posts pulled from a
-  // niche-matched subreddit are kept but lose most of their bonus if off-topic.
-  if (!relevant && !community) return;
-  const bonus = community && !relevant ? Math.min(2, bonusScore) : bonusScore;
+  // niche-matched subreddit that don't mention the niche are only kept when they
+  // carry clear pain/workaround signal, and lose their community bonus.
+  if (!relevant && (!community || scorePainSignal(combined) < 4)) return;
+  const bonus = community && !relevant ? 0 : bonusScore;
 
   const url = post.permalink ? `https://www.reddit.com${post.permalink}` : post.full_link || '';
   if (!url) return;
@@ -357,7 +372,14 @@ async function searchReddit(niche, subreddits, signal, deep = true, queryOverrid
     );
   }
 
-  const painTerms = ['spreadsheet', 'frustrating', 'manually', 'is there a tool', 'too expensive'];
+  const painTerms = [
+    'currently paying',
+    'alternative to',
+    'spreadsheet',
+    'manually',
+    'is there a tool',
+    'too expensive',
+  ];
   const maxSubs = queryOverride ? 0 : deep ? Math.min(subreddits.length, 4) : Math.min(subreddits.length, 2);
   for (let i = 0; i < maxSubs; i++) {
     const sub = subreddits[i];

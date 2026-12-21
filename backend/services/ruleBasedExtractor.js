@@ -294,17 +294,17 @@ export function extractIdeasWithoutAi(niche, snippets = [], { industry = '', max
       incumbentTools,
       ourAdvantageSummary:
         incumbentTools.length > 0
-          ? `Focused single-workflow tool at $29/mo replacing manual workarounds and heavyweight ${incumbentTools.slice(0, 2).join(' / ')} setups.`
-          : `Replaces time-consuming manual copy-paste and spreadsheets with an immediate 2-minute setup.`,
-      revenuePotential: '100–150 small businesses × $29/mo = ~$2.9k–$4.3k MRR',
+          ? `Unvetted thread referencing ${incumbentTools.slice(0, 2).join(' / ')}. Run AI analysis to validate positioning.`
+          : `Unvetted manual workflow thread. Run AI analysis to validate positioning.`,
+      revenuePotential: '',
       painFrequency: painRaw,
       workaroundProof: hasWorkaround ? Math.min(8, painRaw + 1) : 4,
       competitorWeakness: hasCompetitorGap ? 7 : 5,
-      willingnessToPayScore: paymentEvidence ? Math.min(8, painRaw + 1) : 5,
-      soloBuildability: 8,
+      willingnessToPayScore: paymentEvidence ? Math.min(7, painRaw) : 4,
+      soloBuildability: 5,
       sourceUrls: items.map((s) => s.url).slice(0, 4),
       problemType: hasCompetitorGap ? 'underserved_segment' : 'workflow_gap',
-      buyerType: 'business',
+      buyerType: null,
       paymentEvidence,
     };
   });
@@ -319,11 +319,9 @@ export function extractIdeasWithoutAi(niche, snippets = [], { industry = '', max
       verification: {
         status: 'unchecked',
         confidence: null,
-        reason: 'Rule-based extraction (No-AI mode) directly from cited live discussions',
-        sellable: true,
-        sellableReason: idea.paymentEvidence
-          ? 'Concrete time or spend signal found in live threads'
-          : 'Business workflow gap matched rule-based criteria',
+        reason: 'Raw thread from No-AI mode (unvetted — not verified by AI)',
+        sellable: null,
+        sellableReason: '',
       },
     })),
     rejectedNoEvidence,

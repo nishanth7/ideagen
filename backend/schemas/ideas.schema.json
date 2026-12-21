@@ -4,7 +4,7 @@
   "properties": {
     "ideas": {
       "type": "array",
-      "minItems": 1,
+      "minItems": 0,
       "maxItems": 4,
       "items": {
         "type": "object",
@@ -93,6 +93,10 @@
           "paymentEvidence": {
             "type": "string",
             "description": "Short quote or close paraphrase FROM THE SNIPPETS proving money or paid time is already spent on this problem (paying for a tool, hiring help, hours lost per week, lost revenue or clients). Empty string if the snippets show none. Never invent it."
+          },
+          "firstCustomerChannel": {
+            "type": "string",
+            "description": "Concrete channel to reach the first 10 paying customers (e.g. 'r/Bookkeeping, QuickBooks ProAdvisor directory, or Shopify App Store'). Empty string if unreachable."
           }
         },
         "required": [
@@ -111,7 +115,8 @@
           "sourceUrls",
           "problemType",
           "buyerType",
-          "paymentEvidence"
+          "paymentEvidence",
+          "firstCustomerChannel"
         ],
         "additionalProperties": false
       }

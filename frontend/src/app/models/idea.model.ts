@@ -67,6 +67,8 @@ export interface Idea {
   buyerType?: 'business' | 'professional' | 'consumer' | 'hobbyist' | null;
   /** Quote from the evidence showing money or paid time already spent */
   paymentEvidence?: string;
+  /** Concrete channel to reach the first 10 paying customers */
+  firstCustomerChannel?: string;
   incumbentTools?: string[];
   similarProducts?: SimilarProduct[];
   ourAdvantageSummary?: string;

@@ -56,8 +56,10 @@ describe('ruleBasedExtractor (No-AI Auto-Radar)', () => {
     assert.ok(first.sourceUrls.every((u) => !u.includes('apps.apple.com')));
     assert.ok(first.incumbentTools.includes('QuickBooks') || first.incumbentTools.includes('Xero'));
     assert.ok(first.paymentEvidence.length > 0);
-    assert.equal(first.buyerType, 'business');
+    assert.equal(first.buyerType, null);
+    assert.equal(first.revenuePotential, '');
     assert.equal(first.verification.status, 'unchecked');
+    assert.equal(first.verification.sellable, null);
     assert.match(first.verification.reason, /No-AI/i);
   });
 

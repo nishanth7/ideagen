@@ -378,10 +378,14 @@ export async function extractIdeasWithAntigravityCli(niche, snippets, options = 
   });
 
   const rawIdeas = extractIdeasFromCliPayload(envelope);
-  if (!Array.isArray(rawIdeas) || rawIdeas.length === 0) {
+  if (!Array.isArray(rawIdeas)) {
     const error = new Error('Antigravity CLI did not return structured Micro-SaaS ideas.');
     error.statusCode = 502;
     throw error;
+  }
+
+  if (rawIdeas.length === 0) {
+    return { ideas: [], rejectedNoEvidence: 0, usage };
   }
 
   const { ideas, rejectedNoEvidence } = normalizeExtractedIdeas(rawIdeas, niche, snippets, industry, {
@@ -467,10 +471,10 @@ export async function researchCompetitorsWithAntigravityCli({ idea, competitorSn
 /**
  * Second-pass evidence judge via Antigravity CLI (`agy`).
  */
-export async function verifyIdeasWithAntigravityCli({ ideas = [], signal } = {}) {
+export async function verifyIdeasWithAntigravityCli({ ideas = [], sourceSnippets = [], signal } = {}) {
   if (ideas.length === 0) return { verdicts: [], usage: null };
   const { envelope, usage } = await runAgyPrompt({
-    promptInstruction: buildIdeaVerificationPrompt({ ideas }),
+    promptInstruction: buildIdeaVerificationPrompt({ ideas, sourceSnippets }),
     schemaPath: VERIFICATION_SCHEMA_PATH,
     signal,
   });

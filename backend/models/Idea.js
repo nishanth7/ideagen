@@ -113,6 +113,12 @@ const ideaSchema = new mongoose.Schema({
     trim: true,
     default: '',
   },
+  // Specific channel where the solo founder can reach the first 10 paying customers
+  firstCustomerChannel: {
+    type: String,
+    trim: true,
+    default: '',
+  },
   incumbentTools: {
     type: [String],
     default: [],

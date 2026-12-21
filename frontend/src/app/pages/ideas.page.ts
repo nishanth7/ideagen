@@ -48,7 +48,7 @@ import { IdeaScope, WorkspaceStore } from '../services/workspace.store';
           </div>
         </div>
         <div class="toolbar toolbar-2">
-          <div class="segmented" role="group" aria-label="Minimum score">
+          <div class="segmented" role="group" aria-label="Minimum willingness to pay">
             @for (opt of ws.scoreFilterOptions; track opt.value) {
               <button
                 type="button"
@@ -57,6 +57,35 @@ import { IdeaScope, WorkspaceStore } from '../services/workspace.store';
               >
                 {{ opt.label }}
               </button>
+            }
+          </div>
+          <div class="chip-row" role="group" aria-label="Signal quality filters">
+            <button
+              type="button"
+              class="chip clickable"
+              [class.accent]="ws.vaultVerifiedOnly()"
+              (click)="ws.toggleVerifiedOnly()"
+            >
+              Verified only
+            </button>
+            <button
+              type="button"
+              class="chip clickable"
+              [class.accent]="ws.vaultHasPaymentProof()"
+              (click)="ws.toggleHasPaymentProof()"
+            >
+              Payment proof
+            </button>
+            <button
+              type="button"
+              class="chip clickable"
+              [class.accent]="ws.vaultMinSources() >= 2"
+              (click)="ws.toggleMultiSourceOnly()"
+            >
+              2+ sources
+            </button>
+            @if (ws.hasActiveVaultFilters()) {
+              <button type="button" class="btn btn-ghost btn-sm" (click)="ws.clearVaultFilters()">Reset</button>
             }
           </div>
           <span class="toolbar-spacer"></span>
@@ -85,7 +114,7 @@ import { IdeaScope, WorkspaceStore } from '../services/workspace.store';
       <div class="section-head">
         <span class="muted">
           {{ ws.totalIdeasCount() | number }} {{ ws.totalIdeasCount() === 1 ? 'idea' : 'ideas' }}
-          @if (ws.vaultSearch() || ws.vaultMinScore()) {
+          @if (ws.hasActiveVaultFilters()) {
             · filtered
           }
         </span>
@@ -94,9 +123,9 @@ import { IdeaScope, WorkspaceStore } from '../services/workspace.store';
       @if (!ws.isLoadingList() && ws.ideas().length === 0) {
         <div class="card empty">
           <span class="empty-icon"><app-icon [name]="scope === 'starred' ? 'star' : 'bulb'" /></span>
-          @if (ws.vaultSearch() || ws.vaultMinScore()) {
+          @if (ws.hasActiveVaultFilters()) {
             <h3>No ideas match these filters</h3>
-            <p>Clear the search or lower the minimum score.</p>
+            <p>Reset the quality filters or broaden your search.</p>
           } @else if (scope === 'starred') {
             <h3>Your shortlist is empty</h3>
             <p>Star the ideas worth validating. Stars also teach the radar what you like.</p>

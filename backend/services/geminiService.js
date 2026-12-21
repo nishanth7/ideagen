@@ -21,8 +21,9 @@ const SCORE = (description) => ({
 
 const IDEA_LIST_SCHEMA = {
   type: Type.ARRAY,
-  description: 'List of 2 to 4 distinct, evidence-backed Micro-SaaS startup opportunities.',
-  minItems: 1,
+  description:
+    'List of 0 to 4 distinct, evidence-backed Micro-SaaS startup opportunities. Return an empty array if the evidence does not support any sellable idea.',
+  minItems: 0,
   maxItems: 4,
   items: {
     type: Type.OBJECT,
@@ -88,6 +89,11 @@ const IDEA_LIST_SCHEMA = {
         description:
           'Short quote or close paraphrase FROM THE SNIPPETS proving money or paid time is already spent on this problem (paying for a tool, hiring help, hours lost per week, lost revenue or clients). Empty string if the snippets show none. Never invent it.',
       },
+      firstCustomerChannel: {
+        type: Type.STRING,
+        description:
+          'Concrete channel where a solo founder can reach the first 10 paying customers (e.g. a specific subreddit, marketplace, directory, or search query). Empty string if unclear.',
+      },
     },
     required: [
       'problemSummary',
@@ -106,6 +112,7 @@ const IDEA_LIST_SCHEMA = {
       'problemType',
       'buyerType',
       'paymentEvidence',
+      'firstCustomerChannel',
     ],
   },
 };
@@ -350,10 +357,14 @@ export async function extractMicroSaaSIdeas(niche, snippets, options = {}) {
     label: 'Idea extraction',
   });
 
-  if (!Array.isArray(parsed) || parsed.length === 0) {
-    const error = new Error('Gemini did not return any Micro-SaaS ideas.');
+  if (!Array.isArray(parsed)) {
+    const error = new Error('Gemini did not return a structured array of Micro-SaaS ideas.');
     error.statusCode = 502;
     throw error;
+  }
+
+  if (parsed.length === 0) {
+    return { ideas: [], rejectedNoEvidence: 0, usage };
   }
 
   const { ideas, rejectedNoEvidence } = normalizeExtractedIdeas(parsed, niche, snippets, industry, {
@@ -438,10 +449,10 @@ export async function researchCompetitorsWithGemini({ idea, competitorSnippets =
 /**
  * Second-pass judge: checks each idea's claim against its cited evidence quotes.
  */
-export async function verifyIdeasWithGemini({ ideas = [], signal } = {}) {
+export async function verifyIdeasWithGemini({ ideas = [], sourceSnippets = [], signal } = {}) {
   if (ideas.length === 0) return { verdicts: [], usage: null };
   const { parsed, usage } = await callGeminiJson({
-    prompt: buildIdeaVerificationPrompt({ ideas }),
+    prompt: buildIdeaVerificationPrompt({ ideas, sourceSnippets }),
     schema: VERIFICATION_SCHEMA,
     temperature: 0,
     signal,

@@ -385,6 +385,7 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
     const finalized = await finalizeExtractedIdeas({
       ideas: extractedIdeas,
       existingIdeas,
+      sourceSnippets: combinedSnippets,
       rejectedNoEvidence,
       provider: activeProvider,
       profile,

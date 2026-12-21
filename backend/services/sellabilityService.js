@@ -16,29 +16,113 @@ const UNSELLABLE_BUYER_TYPES = new Set(['consumer', 'hobbyist']);
 /** Without proof that money or paid time is spent, willingness to pay is capped here. */
 export const MAX_WTP_WITHOUT_PAYMENT_EVIDENCE = 5;
 
-// What counts as proof of spending: money, measured time, paid help, or lost business.
+// Negated or rhetorical spend statements that must NOT count as proof someone pays.
+const ANTI_SPEND_PATTERNS = [
+  /\b(no|zero|without a|don'?t have a|lack of)\s+budget\b/i,
+  /\b(why|wouldn'?t|don'?t|never|won'?t|refuse to|not willing to)\s+(?:(?:would|does|should|is)\s+)?(?:(?:anyone|someone|we|i|they|you)\s+)?(?:even\s+)?pay\b/i,
+  /\bnot worth paying\b/i,
+  /\bno one (would|will|is going to) pay\b/i,
+  /\b(want|wants|looking for)\s+(a\s+)?free\b/i,
+];
+
+// What counts as proof of spending: money, substantial/recurring time, paid help, or lost business.
 const SPEND_PATTERNS = [
-  // money: "$40", "€9/mo", "300 dollars", "2k/month", pay/price/fee words
+  // explicit money amounts
   /[$€£₹]\s?\d/,
   /\d\s?(usd|eur|gbp|inr|dollars|bucks)\b/i,
   /\d+\s?k\s?\/\s?(mo|month|yr|year)\b/i,
-  /\b(pay|pays|paid|paying|price|priced|pricing|subscription|fees?|costs?|costing|invoices?|budget|revenue|refunds?)\b/i,
-  // measured time: "6 hours", "2+ days", "hours every week"
-  /\b\d+(\.\d+)?\s*\+?\s*(hours?|hrs?|days?|minutes?|mins?|weeks?)\b/i,
+  // explicit spend / billing terms (avoids bare "pay", "price", "cost", "budget", "employees")
+  /\b(pay|pays|paid|paying)\s+(\$|€|£|₹|\d|for|monthly|yearly|annually|per|around|about|over|more|extra|someone|a\s+va|va|contractors?|freelancers?|bookkeepers?|agencies)\b/i,
+  /\b(costs?|costing)\s+(\$|€|£|₹|\d|us|me|them|a\s+lot|hundreds|thousands)\b/i,
+  /\b(priced|pricing)\s+(at|starts?|around|\$|€|£|₹|\d|out|too\s+high)\b/i,
+  /\b(subscription|invoices?|refunds?|billed|billing|retainer)\b/i,
+  // substantial or recurring measured time (excludes casual "took 5 minutes")
+  /\b\d+(\.\d+)?\s*\+?\s*(hours?|hrs?)\b/i,
   /\b(hours|days)\s+(a|per|every|each)\s+(day|week|month)\b/i,
+  /\b\d+\s*\+?\s*(days?|weeks?)\s+(every|per|each|a)\s*(week|month|quarter|year)\b/i,
   // paid help
-  /\b(va|virtual assistants?|hire|hired|hiring|contractors?|freelancers?|bookkeepers?|staff|employees?|assistants?)\b/i,
+  /\b(va|virtual assistants?|hire|hired|hiring|contractors?|freelancers?|bookkeepers?)\b/i,
   // lost business
   /\b(lost|losing|lose|loses)\s+(clients?|customers?|deals?|sales|money|revenue|business|jobs?|bookings?)\b/i,
 ];
 
+const GROUNDING_STOP_WORDS = new Set([
+  'the',
+  'and',
+  'for',
+  'with',
+  'that',
+  'this',
+  'from',
+  'into',
+  'just',
+  'very',
+  'they',
+  'their',
+  'them',
+  'have',
+  'has',
+  'had',
+  'are',
+  'was',
+  'were',
+  'been',
+  'about',
+  'every',
+  'each',
+  'per',
+  'our',
+  'your',
+  'more',
+  'than',
+  'some',
+  'much',
+  'many',
+  'only',
+  'also',
+  'who',
+  'what',
+  'when',
+  'where',
+  'still',
+]);
+
 /**
- * True when a "proof they pay" quote actually mentions money, measured time,
- * paid help or lost business. Vague effort ("this is hard work") does not count.
+ * True when a "proof they pay" quote actually mentions money, substantial/recurring
+ * time, paid help or lost business (and is not negated/rhetorical).
  */
 export function hasSpendSignal(text) {
-  const s = String(text || '');
-  return s.trim().length > 0 && SPEND_PATTERNS.some((re) => re.test(s));
+  const s = String(text || '').trim();
+  if (!s) return false;
+  if (ANTI_SPEND_PATTERNS.some((re) => re.test(s))) return false;
+  return SPEND_PATTERNS.some((re) => re.test(s));
+}
+
+/**
+ * True when a short extracted claim (such as paymentEvidence) is actually grounded
+ * in the cited snippet corpus — preventing invented prices or hours.
+ */
+export function isGroundedInText(claim, corpus) {
+  const cleanClaim = String(claim || '')
+    .toLowerCase()
+    .trim();
+  const cleanCorpus = String(corpus || '')
+    .toLowerCase()
+    .trim();
+  if (!cleanClaim || !cleanCorpus) return false;
+  if (cleanCorpus.includes(cleanClaim)) return true;
+
+  // Numeric/currency tokens in the claim (e.g. "$49", "5") should appear in the source.
+  const numbers = cleanClaim.match(/\d+(?:\.\d+)?/g) || [];
+  if (numbers.length > 0 && !numbers.some((n) => cleanCorpus.includes(n))) {
+    return false;
+  }
+
+  const tokens = cleanClaim.split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !GROUNDING_STOP_WORDS.has(w));
+  if (tokens.length === 0) return false;
+
+  const hits = tokens.filter((t) => cleanCorpus.includes(t)).length;
+  return hits / tokens.length >= 0.5;
 }
 
 export function normalizeEnum(value, allowed) {

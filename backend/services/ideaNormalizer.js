@@ -2,6 +2,7 @@ import { scorePainSignal } from './freeSearchService.js';
 import {
   BUYER_TYPES,
   hasSpendSignal,
+  isGroundedInText,
   MAX_WTP_WITHOUT_PAYMENT_EVIDENCE,
   normalizeEnum,
   PROBLEM_TYPES,
@@ -88,10 +89,10 @@ export function buildIdeaExtractionPrompt({
 
   const existingNote = existingIdeas.length
     ? [
-        ``,
-        `Already Saved Ideas (DO NOT repeat, rephrase, or produce variants of these):`,
-        ...existingIdeas.slice(0, 12).map((e) => `- [${e.niche}] ${e.problemSummary}`),
-      ]
+      ``,
+      `Already Saved Ideas (DO NOT repeat, rephrase, or produce variants of these):`,
+      ...existingIdeas.slice(0, 12).map((e) => `- [${e.niche}] ${e.problemSummary}`),
+    ]
     : [];
 
   return [
@@ -108,11 +109,11 @@ export function buildIdeaExtractionPrompt({
     `- Prefer recent snippets and ones with more upvotes/replies; treat old or zero-engagement posts as weaker evidence.`,
     ...(hasVcSignals
       ? [
-          ``,
-          `VC & ANGEL TRANSLATION LENS (translate funded startups into REALISTIC solo Micro-SaaS):`,
-          `- Do NOT pitch complex enterprise, biotech, hardware, or VC-only platforms a solo developer cannot build or sell.`,
-          `- Instead use two solo wedges: (1) SMB Unbundle — if a YC/VC-funded startup sells bloated or $500+/mo enterprise software, propose the simple $19–$49/mo self-serve single-workflow tool for freelancers and 1–15 person businesses; (2) VC Graveyard / Launch Critique — if an inactive startup or Launch HN comments show real demand that lacked billion-dollar venture scale, propose a lean bootstrapped SaaS version.`,
-        ]
+        ``,
+        `VC & ANGEL TRANSLATION LENS (translate funded startups into REALISTIC solo Micro-SaaS):`,
+        `- Do NOT pitch complex enterprise, biotech, hardware, or VC-only platforms a solo developer cannot build or sell.`,
+        `- Instead use two solo wedges: (1) SMB Unbundle — if a YC/VC-funded startup sells bloated or $500+/mo enterprise software, propose the simple $19–$49/mo self-serve single-workflow tool for freelancers and 1–15 person businesses; (2) VC Graveyard / Launch Critique — if an inactive startup or Launch HN comments show real demand that lacked billion-dollar venture scale, propose a lean bootstrapped SaaS version.`,
+      ]
       : []),
     ``,
     `SELLABILITY RULES (an idea nobody will pay for is worthless — return fewer ideas, or none, rather than weak ones):`,
@@ -128,7 +129,8 @@ export function buildIdeaExtractionPrompt({
     `- problemSummary: 1-2 sentences describing what the person is stuck doing manually today.`,
     `- proposedMicroSaaS: the concrete 2-6 week MVP (e.g., "A simple upload portal with automated SMS/email reminders..."). No buzzwords like "AI co-pilot" or "unified platform".`,
     `- SKIP ideas needing government licenses, medical/legal/HIPAA compliance, or deep enterprise IT integrations.`,
-    `- ourAdvantageSummary: why buyers would switch from their current workaround. revenuePotential: realistic solo MRR math like "120 users × $29/mo = ~$3.5k MRR".`,
+    `- firstCustomerChannel: name a concrete place to find the first 10 paying buyers (a specific subreddit, app marketplace, directory, or search query). Leave empty if you can't name one.`,
+    `- ourAdvantageSummary: why buyers would switch from their current workaround (and why a free ChatGPT prompt or Google Sheet won't suffice). revenuePotential: realistic solo MRR math like "120 users × $29/mo = ~$3.5k MRR".`,
     ``,
     `SCORING (be honest — most ideas should land 4-7):`,
     `- 9-10 ONLY when snippets show users paying money today or losing 5+ hours/week.`,
@@ -166,25 +168,37 @@ export function buildNicheSuggestionPrompt({
     `Already Discovered Ideas (avoid overlap):`,
     topIdeas.length
       ? topIdeas
-          .slice(0, 6)
-          .map((i) => `- ${i.niche}: ${i.problemSummary}`)
-          .join('\n')
+        .slice(0, 6)
+        .map((i) => `- ${i.niche}: ${i.problemSummary}`)
+        .join('\n')
       : '- None yet',
     ``,
     `Live Practitioner Threads Spotted Right Now:`,
     trendingTitles.length
       ? trendingTitles
-          .slice(0, 12)
-          .map((t) => `- ${t}`)
-          .join('\n')
+        .slice(0, 12)
+        .map((t) => `- ${t}`)
+        .join('\n')
       : `- ${targetIndustry || 'Small business workflows'}`,
   ].join('\n');
 }
 
-export function buildIdeaVerificationPrompt({ ideas = [] }) {
+export function buildIdeaVerificationPrompt({ ideas = [], sourceSnippets = [] }) {
+  const snippetByUrl = new Map();
+  for (const s of sourceSnippets) {
+    const key = canonicalUrl(s?.url);
+    if (key && !snippetByUrl.has(key)) snippetByUrl.set(key, s);
+  }
+
   const blocks = ideas.map((idea, index) => {
     const quotes = (idea.evidenceQuotes || [])
-      .map((q, i) => `   Quote ${i + 1} (${q.url}): "${String(q.quote || '').slice(0, 450)}"`)
+      .map((q, i) => {
+        const full = snippetByUrl.get(canonicalUrl(q.url));
+        const fullText = full
+          ? [full.title, full.content].filter(Boolean).join(' — ')
+          : String(q.quote || '');
+        return `   Quote ${i + 1} (${q.url}): "${fullText.slice(0, 1200)}"`;
+      })
       .join('\n');
     return [
       `[Idea ${index}]`,
@@ -211,7 +225,7 @@ export function buildIdeaVerificationPrompt({ ideas = [] }) {
     `- The problem is a bug, outage or missing feature in one specific product; its vendor will fix it, or users will just switch.`,
     `- The proposed product is a clone of the complained-about product, competing only on that one flaw.`,
     `- The buyer is a consumer or hobbyist, or the pain is a minor annoyance that costs no money or billable time.`,
-    `- A free built-in feature, a plugin, or a one-time script would solve it.`,
+    `- A free built-in feature, a plugin, a one-time script, a Google Sheet template, or a simple ChatGPT prompt would solve it cleanly.`,
     `Be skeptical: most ideas generated from complaints are NOT sellable.`,
     ``,
     `confidence: 1-10. reason and sellableReason: one short sentence each. Return one verdict per idea using the same index numbers.`,
@@ -223,8 +237,8 @@ export function buildIdeaVerificationPrompt({ ideas = [] }) {
 export function buildCompetitorResearchPrompt({ idea, competitorSnippets = [] }) {
   const snippetsText = competitorSnippets.length
     ? competitorSnippets
-        .map((s, idx) => `[${idx + 1}] (${s.source}) ${s.name}${s.url ? ` | URL: ${s.url}` : ''}\n${s.summary}`)
-        .join('\n\n')
+      .map((s, idx) => `[${idx + 1}] (${s.source}) ${s.name}${s.url ? ` | URL: ${s.url}` : ''}\n${s.summary}`)
+      .join('\n\n')
     : 'No matching competitor listings were returned by live search.';
 
   const knownTools =
@@ -465,11 +479,15 @@ export function normalizeExtractedIdeas(rawIdeas, niche, snippets, industry = ''
 
     const problemType = normalizeEnum(item.problemType, PROBLEM_TYPES);
     const buyerType = normalizeEnum(item.buyerType, BUYER_TYPES);
-    // Proof only counts when it names money, measured time, paid help or lost business.
+    // Proof only counts when it names real spend/time/help AND is grounded in cited snippets.
     const rawPaymentEvidence = String(item.paymentEvidence || '')
       .trim()
       .slice(0, 300);
-    const paymentEvidence = hasSpendSignal(rawPaymentEvidence) ? rawPaymentEvidence : '';
+    const citedCorpus = cited.map((s) => `${s.title || ''} ${s.content || ''}`).join(' \n ');
+    const paymentEvidence =
+      hasSpendSignal(rawPaymentEvidence) && isGroundedInText(rawPaymentEvidence, citedCorpus)
+        ? rawPaymentEvidence
+        : '';
 
     // Without proof that money or paid time is spent, cap the model's guess.
     const rawWtp = clampScore(item.willingnessToPayScore, 5);
@@ -499,6 +517,9 @@ export function normalizeExtractedIdeas(rawIdeas, niche, snippets, industry = ''
       problemType,
       buyerType,
       paymentEvidence,
+      firstCustomerChannel: String(item.firstCustomerChannel || '')
+        .trim()
+        .slice(0, 220),
       incumbentTools,
       similarProducts: [],
       ourAdvantageSummary: String(item.ourAdvantageSummary || '').trim(),

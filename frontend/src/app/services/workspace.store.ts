@@ -37,7 +37,13 @@ export interface Toast {
 export class WorkspaceStore {
   private readonly api = inject(IdeaService);
 
-  readonly quickNiches = ['Embedded / IoT', 'Indian SMBs', 'Ed-Tech', 'Freelance Designers', 'Shopify Merchants'];
+  readonly quickNiches = [
+    'Receipt Chasing',
+    'Invoice Follow-Up',
+    'Shopify Returns',
+    'Client Onboarding',
+    'Quote Estimating',
+  ];
 
   readonly searchEngineOptions: { id: SearchEngineChoice; label: string; hint: string }[] = [
     { id: 'free', label: 'Free Web', hint: '6 platforms · 0 credits' },
@@ -85,7 +91,18 @@ export class WorkspaceStore {
   readonly isLoadingMore = signal(false);
   readonly vaultSearch = signal('');
   readonly vaultMinScore = signal(0);
+  readonly vaultVerifiedOnly = signal(false);
+  readonly vaultHasPaymentProof = signal(false);
+  readonly vaultMinSources = signal(0);
   readonly vaultSort = signal<VaultSortChoice>('newest');
+  readonly hasActiveVaultFilters = computed(
+    () =>
+      Boolean(this.vaultSearch()) ||
+      this.vaultMinScore() > 0 ||
+      this.vaultVerifiedOnly() ||
+      this.vaultHasPaymentProof() ||
+      this.vaultMinSources() >= 2
+  );
   readonly expandedTableIdeaId = signal<string | null>(null);
   readonly layoutMode = signal<LayoutMode>(this.readLayout());
   /** True on phone-sized screens, where wide tables fall back to cards. */
@@ -301,6 +318,9 @@ export class WorkspaceStore {
         bookmarked: scope === 'starred',
         q: this.vaultSearch(),
         minScore: this.vaultMinScore(),
+        verified: this.vaultVerifiedOnly(),
+        hasPaymentProof: this.vaultHasPaymentProof(),
+        minSources: this.vaultMinSources(),
         sort: this.vaultSort(),
         page: pageToFetch,
         limit: 24,
@@ -315,7 +335,7 @@ export class WorkspaceStore {
           this.hasMoreIdeas.set(Boolean(res.hasMore));
           this.totalIdeasCount.set(typeof res.total === 'number' ? res.total : res.ideas.length);
           if (typeof res.starredTotal === 'number') this.starredTotalCount.set(res.starredTotal);
-          if (scope === 'all' && !this.vaultSearch() && !this.vaultMinScore() && typeof res.total === 'number') {
+          if (scope === 'all' && !this.hasActiveVaultFilters() && typeof res.total === 'number') {
             this.allIdeasCount.set(res.total);
           }
           this.ideas.update((current) => (resetPage ? res.ideas : [...current, ...res.ideas]));
@@ -344,6 +364,30 @@ export class WorkspaceStore {
 
   setMinScore(score: number): void {
     this.vaultMinScore.set(score);
+    this.loadIdeas(true);
+  }
+
+  toggleVerifiedOnly(): void {
+    this.vaultVerifiedOnly.update((v) => !v);
+    this.loadIdeas(true);
+  }
+
+  toggleHasPaymentProof(): void {
+    this.vaultHasPaymentProof.update((v) => !v);
+    this.loadIdeas(true);
+  }
+
+  toggleMultiSourceOnly(): void {
+    this.vaultMinSources.update((v) => (v >= 2 ? 0 : 2));
+    this.loadIdeas(true);
+  }
+
+  clearVaultFilters(): void {
+    this.vaultSearch.set('');
+    this.vaultMinScore.set(0);
+    this.vaultVerifiedOnly.set(false);
+    this.vaultHasPaymentProof.set(false);
+    this.vaultMinSources.set(0);
     this.loadIdeas(true);
   }
 
