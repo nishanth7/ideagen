@@ -18,6 +18,10 @@ const autoRadarConfigSchema = new mongoose.Schema({
     enum: ['ai-dynamic', 'watchlist'],
     default: 'ai-dynamic',
   },
+  useAi: {
+    type: Boolean,
+    default: true,
+  },
   intervalMinutes: {
     type: Number,
     default: 60,

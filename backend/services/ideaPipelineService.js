@@ -159,6 +159,7 @@ export async function finalizeExtractedIdeas({
   rejectedNoEvidence = 0,
   provider = 'auto',
   profile = null,
+  useAi = true,
   signal,
   onStage,
 }) {
@@ -197,20 +198,22 @@ export async function finalizeExtractedIdeas({
   stats.duplicates += skippedCount;
 
   let current = uniqueIdeas;
-  try {
-    onStage?.('dedupe', 'Checking vault for semantic duplicates...');
-    const semantic = await semanticDedupe(current, signal);
-    current = semantic.ideas;
-    stats.duplicates += semantic.duplicates;
-    stats.similarToRejected += semantic.similarToRejected;
-    stats.semanticDedupe = semantic.applied;
-  } catch (err) {
-    if (err?.name === 'AbortError' || signal?.aborted) throw err;
-    stats.warnings.push(`Semantic dedupe skipped: ${err?.message || 'embedding failed'}`);
+  if (useAi) {
+    try {
+      onStage?.('dedupe', 'Checking vault for semantic duplicates...');
+      const semantic = await semanticDedupe(current, signal);
+      current = semantic.ideas;
+      stats.duplicates += semantic.duplicates;
+      stats.similarToRejected += semantic.similarToRejected;
+      stats.semanticDedupe = semantic.applied;
+    } catch (err) {
+      if (err?.name === 'AbortError' || signal?.aborted) throw err;
+      stats.warnings.push(`Semantic dedupe skipped: ${err?.message || 'embedding failed'}`);
+    }
   }
 
   let usage = null;
-  if (current.length > 0 && process.env.VERIFY_IDEAS !== 'false') {
+  if (useAi && current.length > 0 && process.env.VERIFY_IDEAS !== 'false') {
     try {
       onStage?.('verifying', `Fact-checking ${current.length} idea(s) against their cited evidence...`);
       const result = await verifyIdeasWithProvider({ ideas: current, provider, signal });

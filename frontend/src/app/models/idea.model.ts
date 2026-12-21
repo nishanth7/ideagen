@@ -274,6 +274,7 @@ export interface ToggleBookmarkResponse {
 export interface AutoRadarStatus {
   enabled: boolean;
   discoveryMode: DiscoveryModeChoice;
+  useAi?: boolean;
   /** Runs back-to-back while enabled, pausing `cooldownSeconds` between cycles. */
   continuous: boolean;
   cooldownSeconds: number;

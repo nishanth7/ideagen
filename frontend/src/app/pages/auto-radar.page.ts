@@ -23,6 +23,9 @@ import { WorkspaceStore } from '../services/workspace.store';
               } @else {
                 <span class="badge">Paused</span>
               }
+              @if (ws.autoRadar()?.useAi === false) {
+                <span class="badge">No AI</span>
+              }
             </div>
             <p class="muted">
               @if (ws.autoRadar()?.isRunningNow) {
@@ -78,6 +81,30 @@ import { WorkspaceStore } from '../services/workspace.store';
           </div>
           <div class="card-content config">
             <div class="field">
+              <span class="field-label">Analysis mode</span>
+              <div class="option-tiles">
+                <button
+                  type="button"
+                  class="option-tile"
+                  [class.active]="ws.autoRadar()?.useAi !== false"
+                  (click)="ws.selectAutoRadarUseAi(true)"
+                >
+                  <strong>With AI</strong>
+                  <span>AI picks trends, synthesizes pitches &amp; fact-checks</span>
+                </button>
+                <button
+                  type="button"
+                  class="option-tile"
+                  [class.active]="ws.autoRadar()?.useAi === false"
+                  (click)="ws.selectAutoRadarUseAi(false)"
+                >
+                  <strong>Without AI (Rule-based)</strong>
+                  <span>0 AI tokens · rotates industries/watchlist from live threads</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="field">
               <span class="field-label">Discovery mode</span>
               <div class="option-tiles">
                 <button
@@ -86,8 +113,14 @@ import { WorkspaceStore } from '../services/workspace.store';
                   [class.active]="ws.autoRadar()?.discoveryMode !== 'watchlist'"
                   (click)="ws.selectDiscoveryMode('ai-dynamic')"
                 >
-                  <strong>AI dynamic</strong>
-                  <span>Picks trending industries, weighted by what you like</span>
+                  <strong>{{ ws.autoRadar()?.useAi === false ? 'Auto-discover (no AI)' : 'AI dynamic' }}</strong>
+                  <span>
+                    {{
+                      ws.autoRadar()?.useAi === false
+                        ? 'Rotates across 12 SMB industries & topics with zero AI'
+                        : 'Picks trending industries, weighted by what you like'
+                    }}
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -182,6 +215,9 @@ import { WorkspaceStore } from '../services/workspace.store';
                     <strong>{{ log.industry || 'Watchlist' }}{{ log.niche ? ' · ' + log.niche : '' }}</strong>
                     <span>
                       {{ log.ideasSaved }} saved · {{ log.snippetsFound }} threads
+                      @if (log.provider === 'no-ai') {
+                        · No-AI
+                      }
                       @if (log.filterNote) {
                         · filtered: {{ log.filterNote }}
                       } @else if (log.duplicatesFiltered) {

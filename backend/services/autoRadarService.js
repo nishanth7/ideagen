@@ -13,6 +13,7 @@ import {
 } from './ideaPipelineService.js';
 import { pickNextIndustryVertical } from './industryCatalog.js';
 import { buildPreferenceGuidance, loadPreferenceProfile, pickVerticalWithPreferences } from './preferenceService.js';
+import { enrichIdeasWithoutAi, extractIdeasWithoutAi, pickRuleBasedNiche } from './ruleBasedExtractor.js';
 import { saveSearchResults, searchPainPointsWithEngine, VALID_SEARCH_ENGINES } from './searchProviderService.js';
 import { extractIdeasWithProvider, suggestDynamicNicheWithProvider, VALID_PROVIDERS } from './aiProviderService.js';
 
@@ -38,6 +39,7 @@ async function getOrCreateConfig() {
         key: 'global',
         enabled: false,
         discoveryMode: 'ai-dynamic',
+        useAi: true,
         intervalMinutes: 60,
         niches: DEFAULT_NICHES,
         recentAutoNiches: [],
@@ -182,15 +184,21 @@ async function resolveNextTargetNiche(config, existingIdeas, signal, profile = n
     ...new Set([...(config.recentAutoNiches || []), ...existingIdeas.map((i) => i.niche).filter(Boolean)]),
   ].slice(0, 35);
 
-  const suggestion = await suggestDynamicNicheWithProvider({
-    provider: config.provider || 'auto',
-    targetIndustry: vertical.industry,
-    excludedNiches,
-    topIdeas: existingIdeas.slice(0, 8),
-    trendingTitles: industrySignals.headlines,
-    preferenceGuidance: buildPreferenceGuidance(profile),
-    signal,
-  });
+  const useAi = config.useAi !== false;
+  const suggestion = useAi
+    ? await suggestDynamicNicheWithProvider({
+        provider: config.provider || 'auto',
+        targetIndustry: vertical.industry,
+        excludedNiches,
+        topIdeas: existingIdeas.slice(0, 8),
+        trendingTitles: industrySignals.headlines,
+        preferenceGuidance: buildPreferenceGuidance(profile),
+        signal,
+      })
+    : {
+        ...pickRuleBasedNiche({ vertical, recentAutoNiches: excludedNiches, existingIdeas }),
+        usage: null,
+      };
 
   return {
     targetNiche: suggestion.niche,
@@ -337,38 +345,62 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
       return getAutoRadarStatus();
     }
 
-    const aiResult = await extractIdeasWithProvider(targetNiche, combinedSnippets, {
-      provider: config.provider || 'auto',
-      industry: targetIndustry || '',
-      researchDepth: 'deep',
-      searchEngine: activeSearchEngine,
-      existingIdeas,
-      preferenceGuidance: buildPreferenceGuidance(profile),
-      signal,
-    });
+    const useAi = config.useAi !== false;
+    let extractedIdeas = [];
+    let rejectedNoEvidence = 0;
+    let extractUsage = null;
+    let fallbackUsed = false;
+
+    if (useAi) {
+      const aiResult = await extractIdeasWithProvider(targetNiche, combinedSnippets, {
+        provider: config.provider || 'auto',
+        industry: targetIndustry || '',
+        researchDepth: 'deep',
+        searchEngine: activeSearchEngine,
+        existingIdeas,
+        preferenceGuidance: buildPreferenceGuidance(profile),
+        signal,
+      });
+      extractedIdeas = aiResult.ideas;
+      rejectedNoEvidence = aiResult.rejectedNoEvidence || 0;
+      extractUsage = aiResult.usage;
+      fallbackUsed = Boolean(aiResult.fallbackUsed);
+    } else {
+      const ruleResult = extractIdeasWithoutAi(targetNiche, combinedSnippets, {
+        industry: targetIndustry || '',
+      });
+      extractedIdeas = ruleResult.ideas;
+      rejectedNoEvidence = ruleResult.rejectedNoEvidence || 0;
+    }
 
     if (signal.aborted) {
       await recordAutoUsage({
         tavilyCredits: tavilyCreditsSpent,
-        geminiUsage: aiResult.usage,
+        geminiUsage: extractUsage,
       });
       throw new Error('Auto-Radar scan cancelled.');
     }
 
+    const activeProvider = useAi ? (fallbackUsed ? 'antigravity-cli' : config.provider || 'auto') : 'no-ai';
     const finalized = await finalizeExtractedIdeas({
-      ideas: aiResult.ideas,
+      ideas: extractedIdeas,
       existingIdeas,
-      rejectedNoEvidence: aiResult.rejectedNoEvidence || 0,
-      provider: aiResult.fallbackUsed ? 'antigravity-cli' : config.provider || 'auto',
+      rejectedNoEvidence,
+      provider: activeProvider,
       profile,
+      useAi,
       signal,
     });
-    const activeProviderForEnrich = aiResult.fallbackUsed ? 'antigravity-cli' : config.provider || 'auto';
-    const enriched = await enrichIdeasWithCompetitors(finalized.ideas, {
-      provider: activeProviderForEnrich,
-      searchEngine: activeSearchEngine,
-      signal,
-    });
+    const enriched = useAi
+      ? await enrichIdeasWithCompetitors(finalized.ideas, {
+          provider: activeProvider,
+          searchEngine: activeSearchEngine,
+          signal,
+        })
+      : await enrichIdeasWithoutAi(finalized.ideas, {
+          searchEngine: activeSearchEngine,
+          signal,
+        });
     tavilyCreditsSpent += enriched.tavilyCreditsUsed || 0;
     const uniqueIdeas = enriched.ideas;
     const s = finalized.stats;
@@ -380,7 +412,7 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
       s.similarToRejected +
       s.rejectedUnsupported;
     const filterNote = describeFilterStats(s);
-    const aiUsage = combineUsage(aiResult.usage, finalized.usage, enriched.usage);
+    const aiUsage = combineUsage(extractUsage, finalized.usage, enriched.usage);
 
     if (uniqueIdeas.length > 0) {
       await Idea.insertMany(uniqueIdeas);
@@ -406,10 +438,11 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
         : latest.recentIndustries || [];
 
     const skipSuffix = filterNote ? ` (filtered: ${filterNote})` : '';
+    const modeTag = useAi ? '' : ' [No-AI]';
     const statusText =
       uniqueIdeas.length > 0
-        ? `Saved ${uniqueIdeas.length} solo-friendly ideas in ${targetIndustry}${skipSuffix}`
-        : `No evidence-backed solo ideas in "${targetNiche}"${skipSuffix}`;
+        ? `Saved ${uniqueIdeas.length} solo-friendly ideas in ${targetIndustry}${modeTag}${skipSuffix}`
+        : `No evidence-backed solo ideas in "${targetNiche}"${modeTag}${skipSuffix}`;
 
     await AutoRadarConfig.updateOne(
       { key: 'global' },
@@ -437,7 +470,7 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
       industry: targetIndustry || '',
       niche: targetNiche,
       searchEngine: searchResult.sourceEngine || activeSearchEngine,
-      provider: aiResult.usage?.provider || config.provider || 'auto',
+      provider: useAi ? extractUsage?.provider || config.provider || 'auto' : 'no-ai',
       snippetsFound: combinedSnippets.length,
       ideasSaved: uniqueIdeas.length,
       duplicatesFiltered: totalFiltered,
@@ -537,12 +570,18 @@ export async function getAutoRadarStatus() {
   const doc = await getOrCreateConfig();
   const niches = Array.isArray(doc.niches) && doc.niches.length > 0 ? doc.niches : DEFAULT_NICHES;
   const discoveryMode = doc.discoveryMode || 'ai-dynamic';
+  const useAi = doc.useAi !== false;
   const nextNiche =
-    discoveryMode === 'ai-dynamic' ? 'Next Distinct Industry (AI)' : niches[doc.nextNicheIndex % niches.length];
+    discoveryMode === 'ai-dynamic'
+      ? useAi
+        ? 'Next Distinct Industry (AI)'
+        : 'Next Distinct Industry (No-AI)'
+      : niches[doc.nextNicheIndex % niches.length];
 
   return {
     enabled: doc.enabled,
     discoveryMode,
+    useAi,
     continuous: true,
     cooldownSeconds: Math.round(getCooldownMs() / 1000),
     niches,
@@ -570,6 +609,10 @@ export async function updateAutoRadarConfig(updates = {}) {
 
   if (typeof updates.discoveryMode === 'string' && VALID_DISCOVERY_MODES.has(updates.discoveryMode.trim())) {
     patch.discoveryMode = updates.discoveryMode.trim();
+  }
+
+  if (typeof updates.useAi === 'boolean') {
+    patch.useAi = updates.useAi;
   }
 
   if (Array.isArray(updates.niches)) {

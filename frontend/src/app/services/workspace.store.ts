@@ -911,6 +911,22 @@ export class WorkspaceStore {
     });
   }
 
+  selectAutoRadarUseAi(useAi: boolean): void {
+    this.api.updateAutoRadarConfig({ useAi, runImmediately: false }).subscribe({
+      next: (status) => {
+        this.applyAutoRadarStatus(status);
+        this.notify(
+          useAi
+            ? 'Auto-Radar will use AI from the next cycle.'
+            : 'Auto-Radar switched to No-AI (rule-based, 0 tokens).',
+          'info',
+          3500
+        );
+      },
+      error: (err) => this.error(err, 'Failed to switch AI usage mode.'),
+    });
+  }
+
   addWatchlistNiche(): void {
     const niche = this.newWatchlistNiche().trim();
     const current = this.autoRadar()?.niches ?? [];
