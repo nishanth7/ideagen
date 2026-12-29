@@ -50,9 +50,27 @@ export class IdeaCardComponent {
     return Boolean(this.idea.validationScorecard?.totalScore);
   }
 
-  get hasDetails(): boolean {
-    return this.hasScorecard || (this.idea.evidenceQuotes?.length ?? 0) > 0;
+  get hasNamedTools(): boolean {
+    return (this.idea.incumbentTools?.length ?? 0) > 0;
   }
+
+  /** Audience size in plain words; null on ideas saved before reach was measured. */
+  get reachLabel(): string | null {
+    const consumer = this.idea.buyerType === 'consumer';
+    switch (this.idea.audienceReach) {
+      case 'mass':
+        return consumer ? 'Millions of consumers' : 'Most small businesses';
+      case 'industry':
+        return consumer ? 'Large consumer group' : 'One large industry';
+      case 'narrow':
+        return 'Small audience';
+      default:
+        return null;
+    }
+  }
+
+  readonly reachTitle =
+    'AI estimate of how many businesses or people share this problem, raised by separate communities and signs that people already pay.';
 
   get scoreClass(): string {
     if (this.hasScorecard) {
@@ -65,10 +83,6 @@ export class IdeaCardComponent {
     if (score >= 8) return 'score-high';
     if (score >= 5) return 'score-mid';
     return 'score-low';
-  }
-
-  get evidenceScore(): number | null {
-    return this.idea.validationScorecard?.evidenceScore ?? null;
   }
 
   get verificationLabel(): string | null {

@@ -409,13 +409,25 @@ router.post('/research', async (req, res, next) => {
 
 /**
  * GET /api/ideas
- * Lists saved ideas with optional ?q=, ?niche=, ?bookmarked=true, ?minScore=, ?sort=newest|score, ?page=, ?limit=.
+ * Lists saved ideas with optional ?q=, ?niche=, ?bookmarked=true, ?minScore=, ?minReach=, ?sort=newest|score, ?page=, ?limit=.
  */
 router.get('/ideas', async (req, res, next) => {
   try {
     const filter = {};
-    const { niche, bookmarked, q, minScore, minTotalScore, verified, hasPaymentProof, minSources, sort, page, limit } =
-      req.query;
+    const {
+      niche,
+      bookmarked,
+      q,
+      minScore,
+      minTotalScore,
+      minReach,
+      verified,
+      hasPaymentProof,
+      minSources,
+      sort,
+      page,
+      limit,
+    } = req.query;
 
     if (typeof niche === 'string' && niche.trim()) {
       const escaped = niche.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -444,6 +456,11 @@ router.get('/ideas', async (req, res, next) => {
     const parsedMinScore = Number(minScore);
     if (Number.isFinite(parsedMinScore) && parsedMinScore >= 1) {
       filter.willingnessToPayScore = { $gte: parsedMinScore };
+    }
+
+    const parsedMinReach = Number(minReach);
+    if (Number.isFinite(parsedMinReach) && parsedMinReach >= 1) {
+      filter['validationScorecard.reachScore'] = { $gte: Math.min(10, Math.floor(parsedMinReach)) };
     }
 
     const parsedMinTotalScore = Number(minTotalScore);

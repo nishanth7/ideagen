@@ -27,6 +27,7 @@ const rejectedIdeaSchema = new mongoose.Schema({
   // 1 = explicit single delete (a "dislike"), 0 = bulk clean-up (dedupe memory only)
   weight: { type: Number, default: 1 },
   embedding: { type: [Number], default: undefined, select: false },
+  embeddingVersion: { type: Number, default: undefined },
   createdAt: { type: Date, default: Date.now },
 });
 

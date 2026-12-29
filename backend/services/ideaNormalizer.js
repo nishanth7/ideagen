@@ -1,4 +1,5 @@
 import { scorePainSignal } from './freeSearchService.js';
+import { AUDIENCE_REACH, computeReachScore, GENERIC_WORKAROUNDS } from './marketReachService.js';
 import {
   BUYER_TYPES,
   hasSpendSignal,
@@ -89,15 +90,15 @@ export function buildIdeaExtractionPrompt({
 
   const existingNote = existingIdeas.length
     ? [
-      ``,
-      `Already Saved Ideas (DO NOT repeat, rephrase, or produce variants of these):`,
-      ...existingIdeas.slice(0, 12).map((e) => `- [${e.niche}] ${e.problemSummary}`),
-    ]
+        ``,
+        `Already Saved Ideas (DO NOT repeat, rephrase, or produce variants of these):`,
+        ...existingIdeas.slice(0, 12).map((e) => `- [${e.niche}] ${e.problemSummary}`),
+      ]
     : [];
 
   return [
-    `You are a practical, skeptical Micro-SaaS advisor helping a solo indie developer find clear, buildable SaaS products.`,
-    `Analyze the live internet evidence snippets below for the niche: "${niche}".`,
+    `You are a practical, skeptical Micro-SaaS advisor helping a solo developer find simple products that a LARGE group of people already pays to solve.`,
+    `Analyze the live internet evidence snippets below for the topic: "${niche}".`,
     `Identify 2 to 4 genuinely DISTINCT Micro-SaaS ideas, each grounded in a DIFFERENT real user frustration shown in the snippets.`,
     `If the evidence only supports 1 solid idea, return 1. Never pad the list with weak or speculative ideas.`,
     ``,
@@ -109,25 +110,36 @@ export function buildIdeaExtractionPrompt({
     `- Prefer recent snippets and ones with more upvotes/replies; treat old or zero-engagement posts as weaker evidence.`,
     ...(hasVcSignals
       ? [
-        ``,
-        `VC & ANGEL TRANSLATION LENS (translate funded startups into REALISTIC solo Micro-SaaS):`,
-        `- Do NOT pitch complex enterprise, biotech, hardware, or VC-only platforms a solo developer cannot build or sell.`,
-        `- Instead use two solo wedges: (1) SMB Unbundle — if a YC/VC-funded startup sells bloated or $500+/mo enterprise software, propose the simple $19–$49/mo self-serve single-workflow tool for freelancers and 1–15 person businesses; (2) VC Graveyard / Launch Critique — if an inactive startup or Launch HN comments show real demand that lacked billion-dollar venture scale, propose a lean bootstrapped SaaS version.`,
-      ]
+          ``,
+          `VC & ANGEL TRANSLATION LENS (translate funded startups into REALISTIC solo Micro-SaaS):`,
+          `- Do NOT pitch complex enterprise, biotech, hardware, or VC-only platforms a solo developer cannot build or sell.`,
+          `- Instead use two solo wedges: (1) SMB Unbundle — if a YC/VC-funded startup sells bloated or $500+/mo enterprise software, propose the simple $19–$49/mo self-serve single-workflow tool for freelancers and 1–15 person businesses; (2) VC Graveyard / Launch Critique — if an inactive startup or Launch HN comments show real demand that lacked billion-dollar venture scale, propose a lean bootstrapped SaaS version.`,
+        ]
       : []),
     ``,
+    `AUDIENCE RULES (small audiences are the most common mistake):`,
+    `- Pick problems shared by many businesses or freelancers across different trades (getting paid, booking, follow-ups, quotes, reviews, paperwork, scheduling), or everyday problems shared by millions of people who pay for apps (budgeting, meal planning, family schedules, fitness, studying, job search).`,
+    `- When one trade describes an everyday problem others share, describe the shared problem and pitch the product for everyone who has it. Example: a landscaper chasing late payments points to payment reminders for any service business, not "invoicing for landscapers".`,
+    `- Do not stretch it: only generalize when the same task really happens the same way for the other groups.`,
+    `- audienceReach: "mass" = most small businesses or freelancers whatever their trade, or an everyday need of many millions of people; "industry" = one large industry with roughly 100,000+ businesses (online stores, restaurants, landlords) or a consumer group of 1 million+ people (new parents, students, dog owners); "narrow" = one specialty, job title or one tool's users. Be honest: narrow ideas are discarded, and mislabelled ones are caught by a second check.`,
+    `- audienceExamples: 2 to 5 different buyer groups that have this exact problem, in plain words ("cleaning companies", "freelance designers", "parents of school-age children").`,
+    `- Strongly prefer problems people ALREADY pay to solve: they name a paid tool they use, left or find too expensive, or they pay someone to do it. Existing paid competitors are a good sign, not a reason to skip.`,
+    ``,
     `SELLABILITY RULES (an idea nobody will pay for is worthless — return fewer ideas, or none, rather than weak ones):`,
-    `- The buyer must be a business or a working professional (freelancer, agency, shop, clinic, contractor) who loses money or billable time to this problem. Skip consumer and hobby annoyances.`,
+    `- The buyer is a business or working professional who loses money or billable time to this problem, or a consumer (buyerType "consumer") who already spends personal money on it.`,
+    `- CONSUMER ideas must pass a higher bar: the snippets show people paying for an app or service for this, cancelling one because of price, or saying what they paid. Lost time, frustration or "I wish there was a free app" is not enough. Price them realistically (about $3-$15/month or $25-$80/year) and always fill firstCustomerChannel with a free way to reach them (a named community, app store search term or shareable feature).`,
+    `- Skip minor annoyances and anything people expect to get free from their phone, bank or a big platform.`,
     `- Skip bugs, outages or missing features in ONE named product ("App X won't support browser Y", "Plugin Z crashes"). Its vendor will fix it, and cloning that product is not a micro-SaaS.`,
     `- App Store reviews and GitHub issues are complaints about one product. Use them only as supporting evidence of a wider workflow problem, never as the whole case.`,
-    `- Good ideas are recurring jobs many businesses do by hand today (spreadsheets, email chasing, copy-paste, hiring a VA), or segments priced out of / underserved by generic tools.`,
+    `- Good ideas are recurring jobs many businesses or households do by hand today (spreadsheets, email chasing, copy-paste, hiring a VA), or large groups priced out of or overwhelmed by today's tools.`,
     `- paymentEvidence must come from the snippets and name money, measured time or paid help: someone already paying for a tool, paying people or a VA, losing hours every week, or losing clients/revenue. "It is hard work" or "it is frustrating" is NOT proof. Leave it empty if there is none; that lowers the idea's score.`,
     `- The proposed product must be a simple standalone tool sold to that buyer — not a fix for someone else's app, not a browser extension for one website, not a generic "dashboard".`,
     ``,
     `CLARITY RULES:`,
     `- Simple, everyday English. No unexplained acronyms or jargon (say "insurance certificate", not "COI").`,
-    `- problemSummary: 1-2 sentences describing what the person is stuck doing manually today.`,
-    `- proposedMicroSaaS: the concrete 2-6 week MVP (e.g., "A simple upload portal with automated SMS/email reminders..."). No buzzwords like "AI co-pilot" or "unified platform".`,
+    `- targetCustomer: the whole group that has this problem ("Service businesses and freelancers who invoice clients"), not only the person who posted.`,
+    `- problemSummary: 1-2 sentences describing what these people are stuck doing manually today. Max 30 words, ONE problem only.`,
+    `- proposedMicroSaaS: the concrete 2-6 week MVP (e.g., "A simple upload portal with automated SMS/email reminders..."). Max 35 words, ONE product with ONE main job; never bundle two products. No buzzwords like "AI co-pilot" or "unified platform".`,
     `- SKIP ideas needing government licenses, medical/legal/HIPAA compliance, or deep enterprise IT integrations.`,
     `- firstCustomerChannel: name a concrete place to find the first 10 paying buyers (a specific subreddit, app marketplace, directory, or search query). Leave empty if you can't name one.`,
     `- ourAdvantageSummary: why buyers would switch from their current workaround (and why a free ChatGPT prompt or Google Sheet won't suffice). revenuePotential: realistic solo MRR math like "120 users × $29/mo = ~$3.5k MRR".`,
@@ -157,8 +169,9 @@ export function buildNicheSuggestionPrompt({
     `You are an autonomous Micro-SaaS market scout.`,
     ...(preferenceGuidance ? [preferenceGuidance, ``] : []),
     targetIndustry
-      ? `Target Industry Sector: "${targetIndustry}". Pick ONE crisp, searchable 2 to 3 word workflow topic INSIDE "${targetIndustry}" (example style: "dental billing", "freight detention", "shopify returns", "HVAC estimating").`
-      : `Pick ONE crisp, searchable 2 to 3 word B2B or prosumer workflow topic.`,
+      ? `Target Industry Sector: "${targetIndustry}". Pick ONE crisp, searchable 2 to 3 word topic INSIDE "${targetIndustry}" (example style: "overdue invoices", "missed appointments", "quote follow-up", "receipt tracking").`
+      : `Pick ONE crisp, searchable 2 to 3 word everyday topic.`,
+    `The topic must be a problem that hundreds of thousands of small businesses or freelancers, or millions of consumers, share and already pay to solve. Never name a single trade, job title or obscure process.`,
     `Base your pick on a frustration visible in the Live Practitioner Threads below when possible.`,
     `Keep it short (2-3 everyday words) so forum searches match real discussions. Avoid jargon phrases.`,
     `Do NOT pick any niche already in Excluded Niches (or minor rewordings of them).`,
@@ -168,17 +181,17 @@ export function buildNicheSuggestionPrompt({
     `Already Discovered Ideas (avoid overlap):`,
     topIdeas.length
       ? topIdeas
-        .slice(0, 6)
-        .map((i) => `- ${i.niche}: ${i.problemSummary}`)
-        .join('\n')
+          .slice(0, 6)
+          .map((i) => `- ${i.niche}: ${i.problemSummary}`)
+          .join('\n')
       : '- None yet',
     ``,
     `Live Practitioner Threads Spotted Right Now:`,
     trendingTitles.length
       ? trendingTitles
-        .slice(0, 12)
-        .map((t) => `- ${t}`)
-        .join('\n')
+          .slice(0, 12)
+          .map((t) => `- ${t}`)
+          .join('\n')
       : `- ${targetIndustry || 'Small business workflows'}`,
   ].join('\n');
 }
@@ -194,15 +207,15 @@ export function buildIdeaVerificationPrompt({ ideas = [], sourceSnippets = [] })
     const quotes = (idea.evidenceQuotes || [])
       .map((q, i) => {
         const full = snippetByUrl.get(canonicalUrl(q.url));
-        const fullText = full
-          ? [full.title, full.content].filter(Boolean).join(' — ')
-          : String(q.quote || '');
+        const fullText = full ? [full.title, full.content].filter(Boolean).join(' — ') : String(q.quote || '');
         return `   Quote ${i + 1} (${q.url}): "${fullText.slice(0, 1200)}"`;
       })
       .join('\n');
     return [
       `[Idea ${index}]`,
       `   Target customer: ${idea.targetCustomer}`,
+      `   Buyer type: ${idea.buyerType || 'not stated'}`,
+      `   Claimed audience: ${idea.audienceReach || 'not stated'}`,
       `   Claimed problem: ${idea.problemSummary}`,
       `   Proposed product: ${idea.proposedMicroSaaS}`,
       `   Price: ${idea.monetizationModel || 'not stated'}`,
@@ -218,13 +231,17 @@ export function buildIdeaVerificationPrompt({ ideas = [], sourceSnippets = [] })
     `- The quotes are about a different problem, or only loosely related to it.`,
     `- The quotes are vendor marketing, a product announcement, or a listicle rather than a user describing pain.`,
     `- The idea's key claim (who suffers, what they do manually today) is not visible in the quotes.`,
+    `The target customer may be broader than the person quoted, as long as the quoted task is an everyday one those customers do the same way.`,
     `Mark supported = true only when a reader of the quotes would agree this problem is real for this customer.`,
     ``,
-    `Separately, judge sellable: would a business or working professional plausibly pay $20+/month for the proposed product?`,
+    `Also judge audienceReach yourself, without trusting the claim: "mass" = most small businesses or freelancers in any trade, or many millions of people, have this problem; "industry" = one large industry with roughly 100,000+ businesses, or a consumer group of 1 million+ people; "narrow" = one specialty, job title or one tool's users.`,
+    ``,
+    `Separately, judge sellable: would the stated buyer plausibly pay for the proposed product? A business or working professional: $20+/month. A consumer: $3+/month or $25+/year of personal money.`,
     `Mark sellable = false when ANY of these is true:`,
     `- The problem is a bug, outage or missing feature in one specific product; its vendor will fix it, or users will just switch.`,
     `- The proposed product is a clone of the complained-about product, competing only on that one flaw.`,
-    `- The buyer is a consumer or hobbyist, or the pain is a minor annoyance that costs no money or billable time.`,
+    `- The buyer is a consumer and the quotes do not show people already spending money on this kind of app or service.`,
+    `- The pain is a minor annoyance, or something people expect to get for free.`,
     `- A free built-in feature, a plugin, a one-time script, a Google Sheet template, or a simple ChatGPT prompt would solve it cleanly.`,
     `Be skeptical: most ideas generated from complaints are NOT sellable.`,
     ``,
@@ -237,8 +254,8 @@ export function buildIdeaVerificationPrompt({ ideas = [], sourceSnippets = [] })
 export function buildCompetitorResearchPrompt({ idea, competitorSnippets = [] }) {
   const snippetsText = competitorSnippets.length
     ? competitorSnippets
-      .map((s, idx) => `[${idx + 1}] (${s.source}) ${s.name}${s.url ? ` | URL: ${s.url}` : ''}\n${s.summary}`)
-      .join('\n\n')
+        .map((s, idx) => `[${idx + 1}] (${s.source}) ${s.name}${s.url ? ` | URL: ${s.url}` : ''}\n${s.summary}`)
+        .join('\n\n')
     : 'No matching competitor listings were returned by live search.';
 
   const knownTools =
@@ -297,10 +314,10 @@ export function buildOneLinerPrompt({ ideas = [], existingOneLiners = [], focus 
   return [
     `You are a practical Micro-SaaS advisor helping a solo indie developer.`,
     `Review the generated ideas below and distill the 6 to 12 BEST, easiest-to-understand, solo-buildable SINGLE-LINE SaaS ideas.`,
-    `Prefer ideas with higher evidence scores. Do not invent new problems that are not in the list.`,
+    `Prefer ideas a large group would pay for over ideas for one specialty, then higher evidence scores. Do not invent new problems that are not in the list.`,
     focus?.trim()
       ? `Focus Filter / Research Angle: "${focus.trim()}". Prioritize ideas matching this angle.`
-      : `Prioritize simple, everyday B2B/creator/small-business tools a solo developer can understand in 3 seconds and build in 2–6 weeks (skip obscure regulated/legal/medical/enterprise jargon).`,
+      : `Prioritize simple, everyday small-business, creator and paid consumer tools a solo developer can understand in 3 seconds and build in 2–6 weeks (skip obscure regulated/legal/medical/enterprise jargon).`,
     ``,
     `Rules:`,
     `- Write in PLAIN, CLEAR English. NO obscure acronyms (say "insurance certificate", "court deadline", etc.).`,
@@ -359,9 +376,6 @@ export function normalizeSimilarProducts(rawList = []) {
   return cleaned;
 }
 
-const GENERIC_WORKAROUNDS =
-  /^(spreadsheets?|excel|google sheets|email|whatsapp|pen and paper|paper|manual( work)?|notebooks?|text messages?|sms)$/i;
-
 /**
  * Keep only incumbent tools that are actually named in the evidence (hallucination guard).
  */
@@ -418,11 +432,15 @@ export function computeEvidenceScore(citedSnippets = [], now = Date.now()) {
 }
 
 /**
- * Blend the model's five self-assessed scores (max 50) with the measured
- * evidence score (1-10) into a 50-point total: 70% model, 30% evidence.
+ * Blend the model's five self-assessed scores (max 50), the measured evidence
+ * score (1-10) and the market reach score (1-10) into a 50-point total:
+ * 60% model, 20% evidence, 20% reach. Without a reach score: 70% / 30%.
  */
-export function blendTotalScore(modelTotal, evidenceScore) {
-  const blended = Math.round(modelTotal * 0.7 + evidenceScore * 1.5);
+export function blendTotalScore(modelTotal, evidenceScore, reachScore = null) {
+  const blended =
+    typeof reachScore === 'number'
+      ? Math.round(modelTotal * 0.6 + evidenceScore + reachScore)
+      : Math.round(modelTotal * 0.7 + evidenceScore * 1.5);
   return Math.min(50, Math.max(5, blended));
 }
 
@@ -485,9 +503,7 @@ export function normalizeExtractedIdeas(rawIdeas, niche, snippets, industry = ''
       .slice(0, 300);
     const citedCorpus = cited.map((s) => `${s.title || ''} ${s.content || ''}`).join(' \n ');
     const paymentEvidence =
-      hasSpendSignal(rawPaymentEvidence) && isGroundedInText(rawPaymentEvidence, citedCorpus)
-        ? rawPaymentEvidence
-        : '';
+      hasSpendSignal(rawPaymentEvidence) && isGroundedInText(rawPaymentEvidence, citedCorpus) ? rawPaymentEvidence : '';
 
     // Without proof that money or paid time is spent, cap the model's guess.
     const rawWtp = clampScore(item.willingnessToPayScore, 5);
@@ -499,7 +515,9 @@ export function normalizeExtractedIdeas(rawIdeas, niche, snippets, industry = ''
 
     const modelScore = painFrequency + workaroundProof + competitorWeakness + willingnessToPayScore + soloBuildability;
     const evidenceScore = computeEvidenceScore(cited, now);
-    const totalScore = blendTotalScore(modelScore, evidenceScore);
+    const audienceReach = normalizeEnum(item.audienceReach, AUDIENCE_REACH);
+    const reachScore = computeReachScore({ audienceReach, sourceUrls, paymentEvidence, incumbentTools });
+    const totalScore = blendTotalScore(modelScore, evidenceScore, reachScore);
 
     const latestPost = cited
       .map((s) => (s.postedAt ? new Date(s.postedAt) : null))
@@ -516,6 +534,15 @@ export function normalizeExtractedIdeas(rawIdeas, niche, snippets, industry = ''
       willingnessToPayScore,
       problemType,
       buyerType,
+      audienceReach,
+      audienceExamples: (Array.isArray(item.audienceExamples) ? item.audienceExamples : [])
+        .map((a) =>
+          String(a || '')
+            .trim()
+            .slice(0, 60)
+        )
+        .filter(Boolean)
+        .slice(0, 5),
       paymentEvidence,
       firstCustomerChannel: String(item.firstCustomerChannel || '')
         .trim()
@@ -532,6 +559,7 @@ export function normalizeExtractedIdeas(rawIdeas, niche, snippets, industry = ''
         soloBuildability,
         modelScore,
         evidenceScore,
+        reachScore,
         totalScore,
       },
       sourceUrls,
@@ -568,6 +596,7 @@ export function normalizeVerificationVerdicts(rawList, ideaCount) {
       sellableReason: String(v.sellableReason || '')
         .trim()
         .slice(0, 300),
+      audienceReach: normalizeEnum(v.audienceReach, AUDIENCE_REACH),
     };
   }
   return verdicts;

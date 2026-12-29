@@ -17,7 +17,7 @@ Revised 2026-12-02 after the research in [reports/Micro SaaS factory growth play
 | Validation v1 | Waitlist + qualifying survey + honest fake-door at **real** prices; real pre-orders only after legal review |
 | **New: indexing** | Idea subdomains are **noindex by default**. Winners graduate to their own domain; losers are removed (410) within days of a kill |
 | **New: idea types** | `standalone` · `marketplace` (Shopify, Atlassian/Jira, monday.com, Chrome, WordPress, MCP) · `free-tool-first` |
-| **New: positioning** | B2B by default. Pricing floor: entry $29–49/mo, main tier $79–149/mo, annual = 2 months free. Consumer ideas under $10/mo must justify a free distribution channel |
+| **New: positioning** | B2B by default. Pricing floor: entry $29–49/mo, main tier $79–149/mo, annual = 2 months free. Consumer ideas under $10/mo must justify a free distribution channel. The idea generator surfaces both B2B and paid consumer ideas (since 2026-12-29); consumer ideas must show people already spending money |
 | **New: build trigger** | "Build" requires money or stated-price commitments — never signups alone |
 | **Studio domain** | `nanolinks.app` (already owned). Ideas are validated on `<slug>.nanolinks.app`; admin on `admin.nanolinks.app`; email from `mail.nanolinks.app`. Check Google Safe Browsing + MXToolbox blacklists before go-live |
 | **Graduation domains** | Bought only after Gate 1 "Build" (approval required): `.in` for India-focused products, `.com` (else `.app`/`.io`) for global ones. Never cheap promo TLDs (`.site`, `.online`, `.xyz`, `.top`) — abuse-flagged, low B2B trust, high renewals |

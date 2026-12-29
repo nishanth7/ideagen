@@ -48,7 +48,7 @@ import { WorkspaceStore } from '../services/workspace.store';
             <div class="card-header">
               <div>
                 <h2>Quick scan</h2>
-                <p>Mine Reddit, Hacker News, GitHub, App Store and more for one niche.</p>
+                <p>Search Reddit, Hacker News, app reviews and more for one common problem.</p>
               </div>
             </div>
             <form class="card-content quick-scan" (ngSubmit)="scan()">
@@ -59,7 +59,7 @@ import { WorkspaceStore } from '../services/workspace.store';
                   name="niche"
                   [ngModel]="niche()"
                   (ngModelChange)="niche.set($event)"
-                  placeholder="e.g. Dental clinics, Shopify merchants…"
+                  placeholder="e.g. overdue invoices, meal planning…"
                   autocomplete="off"
                   [disabled]="ws.isScanning()"
                 />

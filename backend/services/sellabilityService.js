@@ -1,8 +1,8 @@
 /**
- * Sellability gate: keeps ideas that a business or working professional would
- * plausibly pay for, and drops the common junk patterns:
+ * Sellability gate: keeps ideas that a business, working professional or
+ * consumer would plausibly pay for, and drops the common junk patterns:
  *  - a bug or missing feature in ONE product (only that vendor can fix it),
- *  - consumer or hobby annoyances with no budget behind them,
+ *  - minor annoyances and unpaid hobbies that nobody spends money on,
  *  - ideas whose every citation is a complaint about the same single product.
  * Pure functions only, so the rules are easy to test and reason about.
  */
@@ -11,7 +11,7 @@ export const PROBLEM_TYPES = ['workflow_gap', 'underserved_segment', 'vendor_bug
 export const BUYER_TYPES = ['business', 'professional', 'consumer', 'hobbyist'];
 
 const UNSELLABLE_PROBLEM_TYPES = new Set(['vendor_bug', 'consumer_annoyance']);
-const UNSELLABLE_BUYER_TYPES = new Set(['consumer', 'hobbyist']);
+const UNSELLABLE_BUYER_TYPES = new Set(['hobbyist']);
 
 /** Without proof that money or paid time is spent, willingness to pay is capped here. */
 export const MAX_WTP_WITHOUT_PAYMENT_EVIDENCE = 5;
@@ -33,9 +33,12 @@ const SPEND_PATTERNS = [
   /\d+\s?k\s?\/\s?(mo|month|yr|year)\b/i,
   // explicit spend / billing terms (avoids bare "pay", "price", "cost", "budget", "employees")
   /\b(pay|pays|paid|paying)\s+(\$|€|£|₹|\d|for|monthly|yearly|annually|per|around|about|over|more|extra|someone|a\s+va|va|contractors?|freelancers?|bookkeepers?|agencies)\b/i,
+  // first-person payment for something named: "we pay our staff to…", "I pay Zapier"
+  /\b(i|we)(\s+(currently|already|still|also)|'m|'re|\s+am|\s+are)?\s+(pay|paid|paying)\s+(?!attention\b|off\b|the price\b|close\b|respect)/i,
   /\b(costs?|costing)\s+(\$|€|£|₹|\d|us|me|them|a\s+lot|hundreds|thousands)\b/i,
   /\b(priced|pricing)\s+(at|starts?|around|\$|€|£|₹|\d|out|too\s+high)\b/i,
-  /\b(subscription|invoices?|refunds?|billed|billing|retainer)\b/i,
+  // not "invoice", "billing" or "refund": for those topics they name the problem, not spending
+  /\b(subscriptions?|retainer|billed (us|me))\b/i,
   // substantial or recurring measured time (excludes casual "took 5 minutes")
   /\b\d+(\.\d+)?\s*\+?\s*(hours?|hrs?)\b/i,
   /\b(hours|days)\s+(a|per|every|each)\s+(day|week|month)\b/i,
@@ -94,8 +97,36 @@ const GROUNDING_STOP_WORDS = new Set([
 export function hasSpendSignal(text) {
   const s = String(text || '').trim();
   if (!s) return false;
-  if (ANTI_SPEND_PATTERNS.some((re) => re.test(s))) return false;
-  return SPEND_PATTERNS.some((re) => re.test(s));
+  // Judge clause by clause, so "I pay $400 a month, but have no budget for more" still counts.
+  return s
+    .split(/[.,;!?](?=\s|$)|\b(?:but|and|so|because|although)\b/i)
+    .some(
+      (clause) => SPEND_PATTERNS.some((re) => re.test(clause)) && !ANTI_SPEND_PATTERNS.some((re) => re.test(clause))
+    );
+}
+
+const NUMBER_WORDS = {
+  one: '1',
+  two: '2',
+  three: '3',
+  four: '4',
+  five: '5',
+  six: '6',
+  seven: '7',
+  eight: '8',
+  nine: '9',
+  ten: '10',
+  twelve: '12',
+  twenty: '20',
+};
+
+/** Whole numbers mentioned in a text ("1,200" → "1200", "five" → "5", "2k" → "2000"). */
+function numbersIn(text) {
+  const digits = [...text.replace(/(\d),(?=\d{3}\b)/g, '$1').matchAll(/\d+(?:\.\d+)?(k\b)?/g)].map((m) =>
+    String(m[1] ? parseFloat(m[0]) * 1000 : parseFloat(m[0]))
+  );
+  const words = (text.match(/[a-z]+/g) || []).map((w) => NUMBER_WORDS[w]).filter(Boolean);
+  return { digits, all: new Set([...digits, ...words]) };
 }
 
 /**
@@ -112,11 +143,9 @@ export function isGroundedInText(claim, corpus) {
   if (!cleanClaim || !cleanCorpus) return false;
   if (cleanCorpus.includes(cleanClaim)) return true;
 
-  // Numeric/currency tokens in the claim (e.g. "$49", "5") should appear in the source.
-  const numbers = cleanClaim.match(/\d+(?:\.\d+)?/g) || [];
-  if (numbers.length > 0 && !numbers.some((n) => cleanCorpus.includes(n))) {
-    return false;
-  }
+  // Every number in the claim ("$49", "5 hours") must appear in the source as a whole number.
+  const inCorpus = numbersIn(cleanCorpus).all;
+  if (!numbersIn(cleanClaim).digits.every((n) => inCorpus.has(n))) return false;
 
   const tokens = cleanClaim.split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !GROUNDING_STOP_WORDS.has(w));
   if (tokens.length === 0) return false;
@@ -196,16 +225,18 @@ export function assessSellability(idea) {
       reason:
         idea.problemType === 'vendor_bug'
           ? 'A flaw in one product that its own vendor should fix'
-          : 'A personal annoyance with no business budget behind it',
+          : 'A minor annoyance people would not pay to fix',
     };
   }
   if (UNSELLABLE_BUYER_TYPES.has(idea?.buyerType)) {
-    return { sellable: false, reason: `Buyer is a ${idea.buyerType}, not a business or working professional` };
+    return { sellable: false, reason: `Buyer is a ${idea.buyerType}, who is unlikely to pay` };
   }
   if (evidenceIsSingleProduct(idea?.sourceUrls)) {
     return { sellable: false, reason: 'All evidence is complaints about one existing product' };
   }
-  if (evidenceIsProductReviewOnly(idea?.sourceUrls)) {
+  // Consumers discuss paid apps mostly in app reviews, so reviews of two or more
+  // different products are enough for a consumer idea.
+  if (idea?.buyerType !== 'consumer' && evidenceIsProductReviewOnly(idea?.sourceUrls)) {
     return {
       sellable: false,
       reason: 'Evidence only cites app reviews or issue trackers; needs an open workflow discussion',

@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, Input, OnChanges, inject } from '@angular/core';
+import { Component, Input, OnChanges, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { IconComponent } from '../components/icon/icon.component';
@@ -48,67 +48,94 @@ import { IdeaScope, WorkspaceStore } from '../services/workspace.store';
           </div>
         </div>
         <div class="toolbar toolbar-2">
-          <div class="segmented" role="group" aria-label="Minimum willingness to pay">
-            @for (opt of ws.scoreFilterOptions; track opt.value) {
+          @if (scope === 'all') {
+            <div class="segmented" role="group" aria-label="Market size">
+              <button type="button" [class.active]="ws.vaultBroadOnly()" (click)="ws.setBroadOnly(true)">
+                Broad market
+              </button>
+              <button type="button" [class.active]="!ws.vaultBroadOnly()" (click)="ws.setBroadOnly(false)">
+                All ideas
+              </button>
+            </div>
+          }
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm"
+            [attr.aria-expanded]="showFilters()"
+            (click)="showFilters.set(!showFilters())"
+          >
+            <app-icon name="filter" [size]="15" /> {{ showFilters() ? 'Hide filters' : 'More filters' }}
+          </button>
+          @if (ws.hasActiveVaultFilters()) {
+            <button type="button" class="btn btn-ghost btn-sm" (click)="ws.clearVaultFilters()">Reset</button>
+          }
+          <span class="toolbar-spacer"></span>
+          <app-layout-toggle />
+        </div>
+        @if (showFilters()) {
+          <div class="toolbar toolbar-2">
+            <span class="field-label">Willingness to pay</span>
+            <div class="segmented" role="group" aria-label="Minimum willingness to pay">
+              @for (opt of ws.scoreFilterOptions; track opt.value) {
+                <button
+                  type="button"
+                  [class.active]="ws.vaultMinScore() === opt.value"
+                  (click)="ws.setMinScore(opt.value)"
+                >
+                  {{ opt.label }}
+                </button>
+              }
+            </div>
+            <div class="chip-row" role="group" aria-label="Signal quality filters">
               <button
                 type="button"
-                [class.active]="ws.vaultMinScore() === opt.value"
-                (click)="ws.setMinScore(opt.value)"
+                class="chip clickable"
+                [class.accent]="ws.vaultVerifiedOnly()"
+                [attr.aria-pressed]="ws.vaultVerifiedOnly()"
+                (click)="ws.toggleVerifiedOnly()"
               >
-                {{ opt.label }}
+                Verified only
+              </button>
+              <button
+                type="button"
+                class="chip clickable"
+                [class.accent]="ws.vaultHasPaymentProof()"
+                [attr.aria-pressed]="ws.vaultHasPaymentProof()"
+                (click)="ws.toggleHasPaymentProof()"
+              >
+                Payment proof
+              </button>
+              <button
+                type="button"
+                class="chip clickable"
+                [class.accent]="ws.vaultMinSources() >= 2"
+                [attr.aria-pressed]="ws.vaultMinSources() >= 2"
+                (click)="ws.toggleMultiSourceOnly()"
+              >
+                2+ sources
+              </button>
+            </div>
+            @if (scope === 'all') {
+              <span class="toolbar-spacer"></span>
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm"
+                (click)="ws.purgeLowScore()"
+                title="Delete unstarred ideas with a willingness to pay of 6 or lower"
+              >
+                <app-icon name="trash" [size]="15" /> Delete low scores
+              </button>
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm"
+                (click)="ws.clearUnstarred()"
+                title="Delete all unstarred ideas"
+              >
+                <app-icon name="trash" [size]="15" /> Delete unstarred
               </button>
             }
           </div>
-          <div class="chip-row" role="group" aria-label="Signal quality filters">
-            <button
-              type="button"
-              class="chip clickable"
-              [class.accent]="ws.vaultVerifiedOnly()"
-              (click)="ws.toggleVerifiedOnly()"
-            >
-              Verified only
-            </button>
-            <button
-              type="button"
-              class="chip clickable"
-              [class.accent]="ws.vaultHasPaymentProof()"
-              (click)="ws.toggleHasPaymentProof()"
-            >
-              Payment proof
-            </button>
-            <button
-              type="button"
-              class="chip clickable"
-              [class.accent]="ws.vaultMinSources() >= 2"
-              (click)="ws.toggleMultiSourceOnly()"
-            >
-              2+ sources
-            </button>
-            @if (ws.hasActiveVaultFilters()) {
-              <button type="button" class="btn btn-ghost btn-sm" (click)="ws.clearVaultFilters()">Reset</button>
-            }
-          </div>
-          <span class="toolbar-spacer"></span>
-          @if (scope === 'all') {
-            <button
-              type="button"
-              class="btn btn-ghost btn-sm"
-              (click)="ws.purgeLowScore()"
-              title="Delete unstarred ideas scoring 6 or lower"
-            >
-              <app-icon name="trash" [size]="15" /> Purge ≤ 6
-            </button>
-            <button
-              type="button"
-              class="btn btn-ghost btn-sm"
-              (click)="ws.clearUnstarred()"
-              title="Delete all unstarred ideas"
-            >
-              <app-icon name="trash" [size]="15" /> Clear unstarred
-            </button>
-          }
-          <app-layout-toggle />
-        </div>
+        }
       </section>
 
       <div class="section-head">
@@ -126,13 +153,20 @@ import { IdeaScope, WorkspaceStore } from '../services/workspace.store';
           @if (ws.hasActiveVaultFilters()) {
             <h3>No ideas match these filters</h3>
             <p>Reset the quality filters or broaden your search.</p>
+          } @else if (scope === 'all' && ws.vaultBroadOnly() && ws.allIdeasCount() > 0) {
+            <h3>No broad-market ideas yet</h3>
+            <p>
+              Your {{ ws.allIdeasCount() | number }} saved ideas are older and have no market size score. New scans only
+              save problems that large groups already pay to solve.
+            </p>
+            <button type="button" class="btn btn-outline" (click)="ws.setBroadOnly(false)">Show all ideas</button>
           } @else if (scope === 'starred') {
             <h3>Your shortlist is empty</h3>
             <p>Star the ideas worth validating. Stars also teach the radar what you like.</p>
             <a class="btn btn-outline" routerLink="/ideas">Browse all ideas</a>
           } @else {
             <h3>No ideas yet</h3>
-            <p>Scan a niche or switch on Auto-Radar to start filling the vault.</p>
+            <p>Scan a common problem or switch on Auto-Radar to start filling the vault.</p>
             <a class="btn btn-primary" routerLink="/discover">Start discovering</a>
           }
         </div>
@@ -168,13 +202,14 @@ import { IdeaScope, WorkspaceStore } from '../services/workspace.store';
 })
 export class IdeasPage implements OnChanges {
   readonly ws = inject(WorkspaceStore);
+  readonly showFilters = signal(false);
 
   /** Bound from route data. */
   @Input() scope: IdeaScope = 'all';
 
   readonly sorts: { id: VaultSortChoice; label: string }[] = [
-    { id: 'newest', label: 'Newest' },
     { id: 'score', label: 'Top score' },
+    { id: 'newest', label: 'Newest' },
     { id: 'forYou', label: 'For you' },
   ];
 

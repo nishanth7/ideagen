@@ -135,7 +135,11 @@ async function runEval(flags) {
       let unsupported = 0;
       let verifyUsage = null;
       if (verify && uniqueIdeas.length > 0) {
-        const v = await verifyIdeasWithProvider({ ideas: uniqueIdeas, provider });
+        const v = await verifyIdeasWithProvider({
+          ideas: uniqueIdeas,
+          sourceSnippets: fixture.snippets,
+          provider,
+        });
         verifyUsage = v.usage;
         const applied = applyVerificationVerdicts(uniqueIdeas, v.verdicts);
         verified = applied.ideas;
@@ -164,7 +168,11 @@ async function runEval(flags) {
         ideas: verified.map((i) => ({
           problemSummary: i.problemSummary,
           evidenceScore: i.validationScorecard.evidenceScore,
+          reachScore: i.validationScorecard.reachScore,
           totalScore: i.validationScorecard.totalScore,
+          audienceReach: i.audienceReach,
+          targetCustomer: i.targetCustomer,
+          paymentEvidence: i.paymentEvidence,
           sourceUrls: i.sourceUrls,
           verification: i.verification,
         })),

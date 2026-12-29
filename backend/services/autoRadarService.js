@@ -17,6 +17,7 @@ import { enrichIdeasWithoutAi, extractIdeasWithoutAi, pickRuleBasedNiche } from 
 import { saveSearchResults, searchPainPointsWithEngine, VALID_SEARCH_ENGINES } from './searchProviderService.js';
 import { extractIdeasWithProvider, suggestDynamicNicheWithProvider, VALID_PROVIDERS } from './aiProviderService.js';
 
+const MAX_EXCLUDED_NICHES = 15;
 const VALID_DISCOVERY_MODES = new Set(['ai-dynamic', 'watchlist']);
 
 let scheduledTimer = null;
@@ -180,9 +181,9 @@ async function resolveNextTargetNiche(config, existingIdeas, signal, profile = n
     snippets: [],
   }));
 
-  const excludedNiches = [
-    ...new Set([...(config.recentAutoNiches || []), ...existingIdeas.map((i) => i.niche).filter(Boolean)]),
-  ].slice(0, 35);
+  // Only the latest topics are off limits. Excluding every topic ever used pushed
+  // the AI into ever smaller niches; repeats are caught by the duplicate checks.
+  const excludedNiches = [...new Set(config.recentAutoNiches || [])].slice(0, MAX_EXCLUDED_NICHES);
 
   const useAi = config.useAi !== false;
   const suggestion = useAi
@@ -196,7 +197,7 @@ async function resolveNextTargetNiche(config, existingIdeas, signal, profile = n
         signal,
       })
     : {
-        ...pickRuleBasedNiche({ vertical, recentAutoNiches: excludedNiches, existingIdeas }),
+        ...pickRuleBasedNiche({ vertical, recentAutoNiches: excludedNiches }),
         usage: null,
       };
 
@@ -411,8 +412,14 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
       (s.rejectedNotSellable || 0) +
       s.duplicates +
       s.similarToRejected +
-      s.rejectedUnsupported;
-    const filterNote = describeFilterStats(s);
+      s.rejectedUnsupported +
+      (s.rejectedTooNarrow || 0) +
+      (s.rejectedNoDemand || 0) +
+      (s.rejectedNoChannel || 0);
+    const redditDown = (searchResult.sourceStatus || []).some((x) => !x.ok && /^Reddit/.test(x.source));
+    const filterNote = [describeFilterStats(s), redditDown ? 'Reddit unavailable, so results are thinner' : '']
+      .filter(Boolean)
+      .join(', ');
     const aiUsage = combineUsage(extractUsage, finalized.usage, enriched.usage);
 
     if (uniqueIdeas.length > 0) {
@@ -438,12 +445,12 @@ export async function runAutoRadarCycle({ fromTimer = false } = {}) {
         ? [targetIndustry, ...(latest.recentIndustries || []).filter((i) => i !== targetIndustry)].slice(0, 12)
         : latest.recentIndustries || [];
 
-    const skipSuffix = filterNote ? ` (filtered: ${filterNote})` : '';
+    const skipSuffix = filterNote ? ` (${filterNote})` : '';
     const modeTag = useAi ? '' : ' [No-AI]';
     const statusText =
       uniqueIdeas.length > 0
-        ? `Saved ${uniqueIdeas.length} solo-friendly ideas in ${targetIndustry}${modeTag}${skipSuffix}`
-        : `No evidence-backed solo ideas in "${targetNiche}"${modeTag}${skipSuffix}`;
+        ? `Saved ${uniqueIdeas.length} broad-market ideas in ${targetIndustry}${modeTag}${skipSuffix}`
+        : `No broad, paid-for ideas in "${targetNiche}"${modeTag}${skipSuffix}`;
 
     await AutoRadarConfig.updateOne(
       { key: 'global' },

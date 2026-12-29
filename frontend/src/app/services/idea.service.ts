@@ -42,6 +42,7 @@ export interface IdeaQueryOptions {
   q?: string;
   minScore?: number;
   minTotalScore?: number;
+  minReach?: number;
   verified?: boolean;
   hasPaymentProof?: boolean;
   minSources?: number;
@@ -95,6 +96,9 @@ export class IdeaService {
     }
     if (options?.minTotalScore && options.minTotalScore >= 5) {
       params = params.set('minTotalScore', String(options.minTotalScore));
+    }
+    if (options?.minReach && options.minReach > 0) {
+      params = params.set('minReach', String(options.minReach));
     }
     if (options?.verified) {
       params = params.set('verified', 'true');

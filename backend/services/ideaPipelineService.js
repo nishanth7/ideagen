@@ -1,4 +1,5 @@
 import { Idea } from '../models/Idea.js';
+import { RejectedIdea } from '../models/RejectedIdea.js';
 import {
   embedTexts,
   embeddingsAvailable,
@@ -8,13 +9,16 @@ import {
 import { gatherLiveCompetitorSignals, verifyCompetitorProducts } from './competitorResearchService.js';
 import { scorePainSignal } from './freeSearchService.js';
 import {
+  currentEmbeddings,
+  EMBEDDING_TEXT_VERSION,
   filterDuplicateIdeas,
   filterSoloQualityIdeas,
   getSemanticDuplicateThreshold,
   ideaEmbeddingText,
   selectSemanticallyUnique,
 } from './ideaDedupeService.js';
-import { canonicalUrl } from './ideaNormalizer.js';
+import { blendTotalScore, canonicalUrl } from './ideaNormalizer.js';
+import { computeReachScore, filterBroadPaidIdeas, narrowerReach } from './marketReachService.js';
 import { computePersonalFit, loadRejectedForDedupe } from './preferenceService.js';
 import { filterSellableIdeas, productKeyFromUrl } from './sellabilityService.js';
 
@@ -46,10 +50,14 @@ export async function loadRecentIdeasForDedupe(limit = LEXICAL_POOL_SIZE) {
 }
 
 /**
- * Embed vault ideas that predate semantic dedupe so they are covered too.
+ * Embed saved or deleted ideas whose vector is missing or was built from an older
+ * text format, so new ideas are compared like for like.
  */
-async function backfillMissingEmbeddings(signal) {
-  const missing = await Idea.find({ embedding: { $exists: false } })
+async function backfillEmbeddings(Model, signal) {
+  const missing = await Model.find({
+    embeddingVersion: { $ne: EMBEDDING_TEXT_VERSION },
+    problemSummary: { $nin: ['', null] },
+  })
     .sort({ createdAt: -1 })
     .limit(BACKFILL_BATCH)
     .select('problemSummary proposedMicroSaaS targetCustomer')
@@ -57,9 +65,12 @@ async function backfillMissingEmbeddings(signal) {
   if (missing.length === 0) return 0;
 
   const vectors = await embedTexts(missing.map(ideaEmbeddingText), { signal });
-  await Idea.bulkWrite(
+  await Model.bulkWrite(
     missing.map((idea, i) => ({
-      updateOne: { filter: { _id: idea._id }, update: { $set: { embedding: vectors[i] } } },
+      updateOne: {
+        filter: { _id: idea._id },
+        update: { $set: { embedding: vectors[i], embeddingVersion: EMBEDDING_TEXT_VERSION } },
+      },
     }))
   );
   return missing.length;
@@ -74,35 +85,35 @@ async function semanticDedupe(candidates, signal) {
     return { ideas: candidates, duplicates: 0, similarToRejected: 0, applied: false };
   }
 
-  await backfillMissingEmbeddings(signal);
+  await backfillEmbeddings(Idea, signal);
+  await backfillEmbeddings(RejectedIdea, signal);
 
   const [candidateVectors, existing, rejected] = await Promise.all([
     embedTexts(candidates.map(ideaEmbeddingText), { signal }),
-    Idea.find({ embedding: { $exists: true } })
+    Idea.find({ embeddingVersion: EMBEDDING_TEXT_VERSION })
       .sort({ createdAt: -1 })
       .limit(SEMANTIC_POOL_LIMIT)
       .select('+embedding')
       .lean(),
     loadRejectedForDedupe({ withEmbeddings: true }),
   ]);
-  const vectorsOf = (docs) => docs.map((e) => e.embedding).filter((v) => Array.isArray(v) && v.length > 0);
   const threshold = getSemanticDuplicateThreshold();
 
   // 1) Anything close to an idea the user deleted is dropped.
-  const vsRejected = selectSemanticallyUnique(candidateVectors, vectorsOf(rejected), threshold);
+  const vsRejected = selectSemanticallyUnique(candidateVectors, currentEmbeddings(rejected), threshold);
   const afterRejected = vsRejected.keepIndexes;
 
   // 2) Then the usual vault-wide duplicate check.
   const vsVault = selectSemanticallyUnique(
     afterRejected.map((i) => candidateVectors[i]),
-    vectorsOf(existing),
+    currentEmbeddings(existing),
     threshold
   );
 
   return {
     ideas: vsVault.keepIndexes.map((k) => {
       const i = afterRejected[k];
-      return { ...candidates[i], embedding: candidateVectors[i] };
+      return { ...candidates[i], embedding: candidateVectors[i], embeddingVersion: EMBEDDING_TEXT_VERSION };
     }),
     duplicates: vsVault.duplicateIndexes.length,
     similarToRejected: vsRejected.duplicateIndexes.length,
@@ -110,14 +121,30 @@ async function semanticDedupe(candidates, signal) {
   };
 }
 
+/** Lower an idea's audience claim to the judge's, and rescore it. */
+function withJudgedReach(idea, judgedReach) {
+  const audienceReach = narrowerReach(idea.audienceReach, judgedReach);
+  if (!audienceReach || audienceReach === idea.audienceReach) return idea;
+  const next = { ...idea, audienceReach };
+  const sc = idea.validationScorecard;
+  if (sc) {
+    const reachScore = computeReachScore(next);
+    const totalScore =
+      sc.modelScore && sc.evidenceScore ? blendTotalScore(sc.modelScore, sc.evidenceScore, reachScore) : sc.totalScore;
+    next.validationScorecard = { ...sc, reachScore, totalScore };
+  }
+  return next;
+}
+
 /**
- * Apply the evidence judge's verdicts. Unsupported ideas and ideas nobody would
- * pay for are dropped; if the judge itself fails, ideas are kept as "unchecked".
+ * Apply the evidence judge's verdicts. Unsupported ideas, ideas nobody would pay
+ * for and ideas for a small audience are dropped; if the judge itself fails, ideas are kept as "unchecked".
  */
 export function applyVerificationVerdicts(ideas, verdicts) {
   const kept = [];
   let rejected = 0;
   let notSellable = 0;
+  let tooNarrow = 0;
   ideas.forEach((idea, i) => {
     const v = verdicts?.[i];
     if (!v) {
@@ -135,8 +162,13 @@ export function applyVerificationVerdicts(ideas, verdicts) {
       notSellable += 1;
       return;
     }
+    const judged = withJudgedReach(idea, v.audienceReach);
+    if (judged.audienceReach === 'narrow') {
+      tooNarrow += 1;
+      return;
+    }
     kept.push({
-      ...idea,
+      ...judged,
       verification: {
         status: 'supported',
         confidence: v.confidence,
@@ -146,7 +178,7 @@ export function applyVerificationVerdicts(ideas, verdicts) {
       },
     });
   });
-  return { ideas: kept, rejected, notSellable };
+  return { ideas: kept, rejected, notSellable, tooNarrow };
 }
 
 /**
@@ -169,6 +201,9 @@ export async function finalizeExtractedIdeas({
     rejectedNoEvidence,
     rejectedLowQuality: 0,
     rejectedNotSellable: 0,
+    rejectedTooNarrow: 0,
+    rejectedNoDemand: 0,
+    rejectedNoChannel: 0,
     duplicates: 0,
     similarToRejected: 0,
     rejectedUnsupported: 0,
@@ -187,7 +222,13 @@ export async function finalizeExtractedIdeas({
   const sellable = filterSellableIdeas(ideas);
   stats.rejectedNotSellable = sellable.rejected;
 
-  const { qualityIdeas, filteredLowQuality } = filterSoloQualityIdeas(sellable.ideas, gate);
+  // Then market size: a large audience, with some sign that people already pay.
+  const broad = filterBroadPaidIdeas(sellable.ideas);
+  stats.rejectedTooNarrow = broad.tooNarrow;
+  stats.rejectedNoDemand = broad.noDemandProof;
+  stats.rejectedNoChannel = broad.noChannel;
+
+  const { qualityIdeas, filteredLowQuality } = filterSoloQualityIdeas(broad.ideas, gate);
   const minEvidence = profile?.adapt?.minEvidence || 0;
   const evidenceOk = qualityIdeas.filter((i) => (i.validationScorecard?.evidenceScore ?? 10) >= minEvidence);
   stats.rejectedLowQuality = filteredLowQuality + (qualityIdeas.length - evidenceOk.length);
@@ -224,6 +265,7 @@ export async function finalizeExtractedIdeas({
       current = applied.ideas;
       stats.rejectedUnsupported = applied.rejected;
       stats.rejectedNotSellable += applied.notSellable;
+      stats.rejectedTooNarrow += applied.tooNarrow;
       stats.verification = 'done';
     } catch (err) {
       if (err?.name === 'AbortError' || signal?.aborted) throw err;
@@ -367,6 +409,10 @@ export function describeFilterStats(stats) {
   const parts = [];
   if (stats.rejectedNoEvidence) parts.push(`${stats.rejectedNoEvidence} without valid citations`);
   if (stats.rejectedNotSellable) parts.push(`${stats.rejectedNotSellable} nobody would pay for`);
+  if (stats.rejectedTooNarrow) parts.push(`${stats.rejectedTooNarrow} for too small an audience`);
+  if (stats.rejectedNoDemand) parts.push(`${stats.rejectedNoDemand} with no sign anyone pays`);
+  if (stats.rejectedNoChannel)
+    parts.push(`${stats.rejectedNoChannel} cheap consumer app with no free way to reach buyers`);
   if (stats.rejectedLowQuality) parts.push(`${stats.rejectedLowQuality} low-score`);
   if (stats.duplicates) parts.push(`${stats.duplicates} duplicate`);
   if (stats.similarToRejected) parts.push(`${stats.similarToRejected} similar to ideas you deleted`);

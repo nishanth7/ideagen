@@ -15,7 +15,7 @@
           },
           "targetCustomer": {
             "type": "string",
-            "description": "Specific niche persona or buyer role experiencing this frustration."
+            "description": "The whole group of buyers that has this problem, not only the person who posted."
           },
           "proposedMicroSaaS": {
             "type": "string",
@@ -83,16 +83,27 @@
           "problemType": {
             "type": "string",
             "enum": ["workflow_gap", "underserved_segment", "vendor_bug", "consumer_annoyance"],
-            "description": "What kind of problem this is. workflow_gap: recurring manual work many businesses do with spreadsheets/email/VAs because no fitting tool exists. underserved_segment: tools exist but are too expensive, complex or generic for this specific buyer. vendor_bug: a bug, outage or missing feature in ONE named product that its own vendor should fix. consumer_annoyance: a personal or hobby inconvenience with no business budget behind it."
+            "description": "What kind of problem this is. workflow_gap: recurring manual work many businesses or households do with spreadsheets, email or paid help because no fitting tool exists. underserved_segment: tools exist but are too expensive, complex or generic for this specific buyer. vendor_bug: a bug, outage or missing feature in ONE named product that its own vendor should fix. consumer_annoyance: a minor personal inconvenience people would not pay to fix (a consumer problem people DO pay for is workflow_gap or underserved_segment)."
           },
           "buyerType": {
             "type": "string",
             "enum": ["business", "professional", "consumer", "hobbyist"],
-            "description": "Who would pay. business: a company or team pays from a business budget. professional: a freelancer or self-employed person who earns money in this workflow. consumer: an individual paying from personal money. hobbyist: unpaid hobby or side activity."
+            "description": "Who would pay. business: a company or team pays from a business budget. professional: a freelancer or self-employed person who earns money in this workflow. consumer: an individual who pays from personal money, including for a hobby they spend on. hobbyist: a hobby or side activity nobody pays for."
           },
           "paymentEvidence": {
             "type": "string",
             "description": "Short quote or close paraphrase FROM THE SNIPPETS proving money or paid time is already spent on this problem (paying for a tool, hiring help, hours lost per week, lost revenue or clients). Empty string if the snippets show none. Never invent it."
+          },
+          "audienceReach": {
+            "type": "string",
+            "enum": ["mass", "industry", "narrow"],
+            "description": "How many buyers share this problem. mass: most small businesses or freelancers whatever their trade, or many millions of people. industry: one large industry with roughly 100,000+ businesses, or a consumer group of 1 million+ people. narrow: one specialty, job title or one tool's users."
+          },
+          "audienceExamples": {
+            "type": "array",
+            "items": { "type": "string" },
+            "maxItems": 5,
+            "description": "2 to 5 different buyer groups that have this exact problem, in plain words."
           },
           "firstCustomerChannel": {
             "type": "string",
@@ -116,6 +127,8 @@
           "problemType",
           "buyerType",
           "paymentEvidence",
+          "audienceReach",
+          "audienceExamples",
           "firstCustomerChannel"
         ],
         "additionalProperties": false

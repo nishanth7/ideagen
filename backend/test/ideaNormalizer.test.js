@@ -172,6 +172,7 @@ describe('normalizeVerificationVerdicts', () => {
       reason: 'Off-topic',
       sellable: true,
       sellableReason: '',
+      audienceReach: null,
     });
   });
 });

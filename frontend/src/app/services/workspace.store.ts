@@ -33,16 +33,21 @@ export interface Toast {
  * mutates state through this store, so navigating between pages never loses
  * a running scan, filters, or loaded data.
  */
+/** Ideas at or above this reach have a large audience and some sign that people already pay. */
+const BROAD_MARKET_MIN_REACH = 5;
+
 @Injectable({ providedIn: 'root' })
 export class WorkspaceStore {
   private readonly api = inject(IdeaService);
 
   readonly quickNiches = [
-    'Receipt Chasing',
-    'Invoice Follow-Up',
-    'Shopify Returns',
-    'Client Onboarding',
-    'Quote Estimating',
+    'Overdue invoices',
+    'Missed appointments',
+    'Lead follow-up',
+    'Google reviews',
+    'Receipt tracking',
+    'Budget app',
+    'Meal planning',
   ];
 
   readonly searchEngineOptions: { id: SearchEngineChoice; label: string; hint: string }[] = [
@@ -64,7 +69,7 @@ export class WorkspaceStore {
   ];
 
   readonly scoreFilterOptions = [
-    { value: 0, label: 'Any score' },
+    { value: 0, label: 'Any' },
     { value: 7, label: '7+' },
     { value: 8, label: '8+' },
     { value: 9, label: '9+' },
@@ -89,12 +94,14 @@ export class WorkspaceStore {
   readonly hasMoreIdeas = signal(false);
   readonly isLoadingList = signal(false);
   readonly isLoadingMore = signal(false);
+  /** Show only ideas with a large paying audience (All ideas page; starred ideas always show). */
+  readonly vaultBroadOnly = signal(true);
   readonly vaultSearch = signal('');
   readonly vaultMinScore = signal(0);
   readonly vaultVerifiedOnly = signal(false);
   readonly vaultHasPaymentProof = signal(false);
   readonly vaultMinSources = signal(0);
-  readonly vaultSort = signal<VaultSortChoice>('newest');
+  readonly vaultSort = signal<VaultSortChoice>('score');
   readonly hasActiveVaultFilters = computed(
     () =>
       Boolean(this.vaultSearch()) ||
@@ -284,8 +291,18 @@ export class WorkspaceStore {
 
   loadTopIdeas(): void {
     const sort: VaultSortChoice = this.preferences()?.active ? 'forYou' : 'score';
-    this.api.getIdeas({ page: 1, limit: 6, sort }).subscribe({
-      next: (res) => this.topIdeas.set(res.ideas),
+    this.api.getIdeas({ page: 1, limit: 6, sort, minReach: BROAD_MARKET_MIN_REACH }).subscribe({
+      next: (res) => {
+        if (res.ideas.length > 0) {
+          this.topIdeas.set(res.ideas);
+          return;
+        }
+        // Nothing scored for reach yet: fall back to the best older ideas.
+        this.api.getIdeas({ page: 1, limit: 6, sort }).subscribe({
+          next: (all) => this.topIdeas.set(all.ideas),
+          error: () => {},
+        });
+      },
       error: () => {},
     });
   }
@@ -312,12 +329,14 @@ export class WorkspaceStore {
     }
     const scope = this.ideaScope();
     const pageToFetch = resetPage ? 1 : this.ideasPage() + 1;
+    const broadOnly = scope === 'all' && this.vaultBroadOnly();
 
     this.api
       .getIdeas({
         bookmarked: scope === 'starred',
         q: this.vaultSearch(),
         minScore: this.vaultMinScore(),
+        minReach: broadOnly ? BROAD_MARKET_MIN_REACH : 0,
         verified: this.vaultVerifiedOnly(),
         hasPaymentProof: this.vaultHasPaymentProof(),
         minSources: this.vaultMinSources(),
@@ -335,7 +354,7 @@ export class WorkspaceStore {
           this.hasMoreIdeas.set(Boolean(res.hasMore));
           this.totalIdeasCount.set(typeof res.total === 'number' ? res.total : res.ideas.length);
           if (typeof res.starredTotal === 'number') this.starredTotalCount.set(res.starredTotal);
-          if (scope === 'all' && !this.hasActiveVaultFilters() && typeof res.total === 'number') {
+          if (scope === 'all' && !broadOnly && !this.hasActiveVaultFilters() && typeof res.total === 'number') {
             this.allIdeasCount.set(res.total);
           }
           this.ideas.update((current) => (resetPage ? res.ideas : [...current, ...res.ideas]));
@@ -360,6 +379,12 @@ export class WorkspaceStore {
   onVaultSearchChange(query: string): void {
     this.vaultSearch.set(query);
     this.debounce(() => this.loadIdeas(true));
+  }
+
+  setBroadOnly(broadOnly: boolean): void {
+    if (this.vaultBroadOnly() === broadOnly) return;
+    this.vaultBroadOnly.set(broadOnly);
+    this.loadIdeas(true);
   }
 
   setMinScore(score: number): void {
@@ -749,6 +774,11 @@ export class WorkspaceStore {
             ? [
                 stats.rejectedNoEvidence ? `${stats.rejectedNoEvidence} without valid citations` : '',
                 stats.rejectedNotSellable ? `${stats.rejectedNotSellable} nobody would pay for` : '',
+                stats.rejectedTooNarrow ? `${stats.rejectedTooNarrow} for too small an audience` : '',
+                stats.rejectedNoDemand ? `${stats.rejectedNoDemand} with no sign anyone pays` : '',
+                stats.rejectedNoChannel
+                  ? `${stats.rejectedNoChannel} cheap consumer app with no free way to reach buyers`
+                  : '',
                 stats.rejectedLowQuality ? `${stats.rejectedLowQuality} low-score` : '',
                 stats.duplicates ? `${stats.duplicates} duplicate` : '',
                 stats.similarToRejected ? `${stats.similarToRejected} similar to ideas you deleted` : '',

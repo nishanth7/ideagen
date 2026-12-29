@@ -99,6 +99,7 @@ describe('ruleBasedExtractor (No-AI Auto-Radar)', () => {
           problemType: 'workflow_gap',
           buyerType: 'business',
           willingnessToPayScore: 7,
+          paymentEvidence: 'spend 6 hours weekly chasing receipts',
           validationScorecard: { soloBuildability: 8, totalScore: 34 },
           sourceUrls: ['https://www.reddit.com/r/Bookkeeping/comments/101/chasing_receipts/'],
         },

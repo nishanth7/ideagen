@@ -1,18 +1,18 @@
 <article class="idea-card" [class.is-busy]="isBusy" [class.layout-list]="layout === 'list'">
   <header class="card-top">
-    <span class="customer-badge" [title]="idea.targetCustomer">
-      {{ idea.targetCustomer }}
+    <span class="customer-badge" [title]="reachLabel ? reachTitle : idea.targetCustomer">
+      {{ reachLabel ?? idea.targetCustomer }}
     </span>
     <span class="score-pill" [ngClass]="scoreClass">
       @if (idea.validationScorecard; as sc) {
-        {{ sc.totalScore }}/50 · WTP {{ idea.willingnessToPayScore }}/10
+        {{ sc.totalScore }}/50
       } @else {
         Score: {{ idea.willingnessToPayScore }}/10
       }
     </span>
   </header>
 
-  @if (evidenceScore !== null || verificationLabel || personalFit !== null) {
+  @if (verificationLabel || personalFit !== null) {
     <div class="trust-row">
       @if (personalFit !== null) {
         <span
@@ -22,17 +22,6 @@
           [title]="personalFitTitle"
         >
           Fit {{ personalFit }}%
-        </span>
-      }
-      @if (evidenceScore !== null) {
-        <span
-          class="trust-pill evidence"
-          [class.weak]="evidenceScore <= 3"
-          title="Measured from the cited posts: number of independent sources, platforms, upvotes/replies, and how recent they are."
-        >
-          Evidence {{ evidenceScore }}/10 · {{ idea.sourceUrls.length }} source{{
-            idea.sourceUrls.length === 1 ? '' : 's'
-          }}
         </span>
       }
       @if (verificationLabel) {
@@ -53,138 +42,137 @@
     <p class="saas-pitch">{{ idea.proposedMicroSaaS }}</p>
   </div>
 
-  @if ((idea.incumbentTools?.length ?? 0) > 0) {
-    <div class="incumbents-row">
-      <span class="incumbents-label">Replaces / Beats:</span>
-      @for (tool of idea.incumbentTools; track tool) {
-        <span class="incumbent-pill">{{ tool }}</span>
-      }
-    </div>
-  }
-
   <div class="monetization-row">
-    @if (idea.paymentEvidence) {
-      <div class="advantage-callout">
-        <span class="advantage-tag">Proof they pay</span>
-        <p>{{ idea.paymentEvidence }}</p>
-      </div>
-    }
-    <div class="monetization-top">
-      <div>
-        <span class="monetization-label">Pricing &amp; Model</span>
-        <span class="monetization-value">{{ idea.monetizationModel }}</span>
-      </div>
-      @if (idea.revenuePotential && idea.paymentEvidence) {
-        <div class="revenue-target-chip">
-          <span class="monetization-label">Est. Solo Revenue</span>
-          <span class="revenue-value">{{ idea.revenuePotential }}</span>
-        </div>
-      }
-    </div>
-    @if (idea.firstCustomerChannel) {
-      <div class="advantage-callout">
-        <span class="advantage-tag">First 10 Buyers</span>
-        <p>{{ idea.firstCustomerChannel }}</p>
-      </div>
-    }
-    @if (idea.ourAdvantageSummary) {
-      <div class="advantage-callout">
-        <span class="advantage-tag">Our Edge</span>
-        <p>{{ idea.ourAdvantageSummary }}</p>
-      </div>
-    }
-  </div>
-
-  @if (hasCompetitors) {
-    <section class="competitors-box" aria-label="Similar products comparison">
-      <div class="competitors-header">
-        <span class="competitors-title"> Similar Products ({{ idea.similarProducts!.length }}) </span>
-      </div>
-      <div class="competitors-list">
-        @for (comp of idea.similarProducts; track comp.name) {
-          <div class="competitor-item">
-            <div class="competitor-head">
-              @if (comp.url) {
-                <a class="comp-name-link" [href]="comp.url" target="_blank" rel="noopener noreferrer">
-                  {{ comp.name }} &nearr;
-                </a>
-              } @else {
-                <strong class="comp-name">{{ comp.name }}</strong>
-              }
-              <div class="comp-pills">
-                @if (comp.verification) {
-                  <span
-                    class="comp-pill verify"
-                    [class.unverified]="comp.verification === 'unverified'"
-                    title="How this product's existence was confirmed"
-                  >
-                    {{ competitorVerificationLabel(comp.verification) }}
-                  </span>
-                }
-                <span class="comp-pill price">{{ comp.pricing }}</span>
-                <span class="comp-pill rev">{{ comp.estimatedRevenue }}</span>
-              </div>
-            </div>
-            @if (comp.weakness) {
-              <p class="comp-detail"><strong>Gap:</strong> {{ comp.weakness }}</p>
-            }
-            @if (comp.ourAdvantage) {
-              <p class="comp-edge"><strong>Our Edge:</strong> {{ comp.ourAdvantage }}</p>
-            }
-          </div>
+    @if (reachLabel) {
+      <div class="fact">
+        <span class="monetization-label">Who has this problem</span>
+        <p>{{ idea.targetCustomer }}</p>
+        @if ((idea.audienceExamples?.length ?? 0) > 0) {
+          <p class="fact-note">For example: {{ idea.audienceExamples!.join(', ') }}</p>
         }
       </div>
-    </section>
-  } @else if (idea.competitorsResearchedAt) {
-    <div class="no-competitors-note">
-      <strong>No direct SaaS found:</strong> Buyers currently rely on spreadsheets or manual workarounds.
+    }
+    <div class="fact">
+      <span class="monetization-label">Proof they pay</span>
+      @if (idea.paymentEvidence) {
+        <p>{{ idea.paymentEvidence }}</p>
+      } @else if (hasNamedTools) {
+        <p>They already use {{ idea.incumbentTools!.join(', ') }}</p>
+      } @else {
+        <p class="fact-note">None found in the cited posts</p>
+      }
     </div>
-  }
+    <div class="fact">
+      <span class="monetization-label">Price</span>
+      <p>{{ idea.monetizationModel }}</p>
+    </div>
+  </div>
 
   <div class="details-toggle-row">
-    <button
-      type="button"
-      class="details-toggle-btn research-comp-btn"
-      [disabled]="isBusy || isResearchingCompetitors"
-      (click)="onResearchCompetitors()"
-    >
-      <span>
-        @if (isResearchingCompetitors) {
-          Researching Competitors...
-        } @else if (hasCompetitors || idea.competitorsResearchedAt) {
-          Refresh Competitors &amp; Revenue
-        } @else {
-          Find Similar Products &amp; Revenue
-        }
-      </span>
+    <button type="button" class="details-toggle-btn" (click)="toggleDetails()" [attr.aria-expanded]="showDetails()">
+      <span>{{ showDetails() ? 'Hide details' : 'Details and evidence' }}</span>
+      <svg viewBox="0 0 20 20" fill="none" [class.rotated]="showDetails()" aria-hidden="true">
+        <path
+          d="M5 7.5l5 5 5-5"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
     </button>
-
-    @if (hasDetails) {
-      <button type="button" class="details-toggle-btn" (click)="toggleDetails()" [attr.aria-expanded]="showDetails()">
-        <span>
-          {{ showDetails() ? 'Hide' : 'View' }}
-          @if (hasScorecard) {
-            Scorecard
-          }
-          @if ((idea.evidenceQuotes?.length ?? 0) > 0) {
-            {{ hasScorecard ? '&' : '' }} Evidence ({{ idea.evidenceQuotes?.length }})
-          }
-        </span>
-        <svg viewBox="0 0 20 20" fill="none" [class.rotated]="showDetails()" aria-hidden="true">
-          <path
-            d="M5 7.5l5 5 5-5"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-      </button>
-    }
   </div>
 
-  @if (hasDetails && showDetails()) {
+  @if (showDetails()) {
     <div class="details-drawer">
+      @if (idea.firstCustomerChannel) {
+        <div class="fact">
+          <span class="monetization-label">Where to find the first 10 buyers</span>
+          <p>{{ idea.firstCustomerChannel }}</p>
+        </div>
+      }
+      @if (idea.ourAdvantageSummary) {
+        <div class="fact">
+          <span class="monetization-label">Why they would switch</span>
+          <p>{{ idea.ourAdvantageSummary }}</p>
+        </div>
+      }
+      @if (idea.revenuePotential && idea.paymentEvidence) {
+        <div class="fact">
+          <span class="monetization-label">Revenue estimate</span>
+          <p>{{ idea.revenuePotential }}</p>
+        </div>
+      }
+      @if ((idea.incumbentTools?.length ?? 0) > 0) {
+        <div class="incumbents-row">
+          <span class="incumbents-label">Replaces / Beats:</span>
+          @for (tool of idea.incumbentTools; track tool) {
+            <span class="incumbent-pill">{{ tool }}</span>
+          }
+        </div>
+      }
+
+      @if (hasCompetitors) {
+        <section class="competitors-box" aria-label="Similar products comparison">
+          <div class="competitors-header">
+            <span class="competitors-title"> Similar Products ({{ idea.similarProducts!.length }}) </span>
+          </div>
+          <div class="competitors-list">
+            @for (comp of idea.similarProducts; track comp.name) {
+              <div class="competitor-item">
+                <div class="competitor-head">
+                  @if (comp.url) {
+                    <a class="comp-name-link" [href]="comp.url" target="_blank" rel="noopener noreferrer">
+                      {{ comp.name }} &nearr;
+                    </a>
+                  } @else {
+                    <strong class="comp-name">{{ comp.name }}</strong>
+                  }
+                  <div class="comp-pills">
+                    @if (comp.verification) {
+                      <span
+                        class="comp-pill verify"
+                        [class.unverified]="comp.verification === 'unverified'"
+                        title="How this product's existence was confirmed"
+                      >
+                        {{ competitorVerificationLabel(comp.verification) }}
+                      </span>
+                    }
+                    <span class="comp-pill price">{{ comp.pricing }}</span>
+                    <span class="comp-pill rev">{{ comp.estimatedRevenue }}</span>
+                  </div>
+                </div>
+                @if (comp.weakness) {
+                  <p class="comp-detail"><strong>Gap:</strong> {{ comp.weakness }}</p>
+                }
+                @if (comp.ourAdvantage) {
+                  <p class="comp-edge"><strong>Our Edge:</strong> {{ comp.ourAdvantage }}</p>
+                }
+              </div>
+            }
+          </div>
+        </section>
+      } @else if (idea.competitorsResearchedAt) {
+        <div class="no-competitors-note">
+          <strong>No direct SaaS found:</strong> Buyers currently rely on spreadsheets or manual workarounds.
+        </div>
+      }
+
+      <button
+        type="button"
+        class="details-toggle-btn research-comp-btn"
+        [disabled]="isBusy || isResearchingCompetitors"
+        (click)="onResearchCompetitors()"
+      >
+        @if (isResearchingCompetitors) {
+          Researching competitors…
+        } @else if (hasCompetitors || idea.competitorsResearchedAt) {
+          Refresh competitors
+        } @else {
+          Find competitors
+        }
+      </button>
+
       @if (idea.validationScorecard; as sc) {
         <div class="scorecard-grid">
           <div class="metric-item">
@@ -217,6 +205,14 @@
             </div>
             <div class="metric-bar"><span [style.width.%]="sc.soloBuildability * 10"></span></div>
           </div>
+          @if (sc.reachScore) {
+            <div class="metric-item" [title]="reachTitle">
+              <div class="metric-head">
+                <span>Market reach</span><strong>{{ sc.reachScore }}/10</strong>
+              </div>
+              <div class="metric-bar"><span [style.width.%]="sc.reachScore * 10"></span></div>
+            </div>
+          }
           @if (sc.evidenceScore) {
             <div class="metric-item" title="Measured from cited posts, not judged by the AI">
               <div class="metric-head">
@@ -228,9 +224,11 @@
         </div>
         @if (sc.modelScore && sc.evidenceScore) {
           <p class="score-note">
-            Total {{ sc.totalScore }}/50 = 70% AI assessment ({{ sc.modelScore }}/50) + 30% measured evidence ({{
-              sc.evidenceScore
-            }}/10).
+            @if (sc.reachScore) {
+              Total {{ sc.totalScore }}/50 = 60% AI assessment, 20% measured evidence, 20% market reach.
+            } @else {
+              Total {{ sc.totalScore }}/50 = 70% AI assessment, 30% measured evidence.
+            }
           </p>
         }
       }
@@ -247,40 +245,42 @@
           }
         </div>
       }
-    </div>
-  }
-
-  @if ((idea.sourcePlatforms?.length ?? 0) > 0 || idea.sourceUrls.length > 0) {
-    <div class="sources-row" aria-label="Evidence sources">
-      @if ((idea.sourcePlatforms?.length ?? 0) > 0) {
-        <span class="depth-badge" [title]="'Analyzed ' + (idea.signalsAnalyzedCount || 0) + ' multi-platform signals'">
-          {{ idea.researchDepth === 'standard' ? 'Fast' : 'Deep' }}
-          @if (idea.signalsAnalyzedCount) {
-            · {{ idea.signalsAnalyzedCount }} signals
+      @if ((idea.sourcePlatforms?.length ?? 0) > 0 || idea.sourceUrls.length > 0) {
+        <div class="sources-row" aria-label="Evidence sources">
+          @if ((idea.sourcePlatforms?.length ?? 0) > 0) {
+            <span
+              class="depth-badge"
+              [title]="'Analyzed ' + (idea.signalsAnalyzedCount || 0) + ' multi-platform signals'"
+            >
+              {{ idea.researchDepth === 'standard' ? 'Fast' : 'Deep' }}
+              @if (idea.signalsAnalyzedCount) {
+                · {{ idea.signalsAnalyzedCount }} signals
+              }
+              ({{ idea.sourcePlatforms!.join(' · ') }})
+            </span>
           }
-          ({{ idea.sourcePlatforms!.join(' · ') }})
-        </span>
-      }
-      @for (url of idea.sourceUrls; track url) {
-        <a
-          class="source-pill"
-          [href]="url"
-          target="_blank"
-          rel="noopener noreferrer"
-          [title]="url"
-          (click)="onSourceClick(url)"
-        >
-          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-            <path
-              d="M11 3h6v6M17 3l-8 8M8 5H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-3"
-              stroke="currentColor"
-              stroke-width="1.75"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
-          <span>{{ formatSourceLabel(url) }}</span>
-        </a>
+          @for (url of idea.sourceUrls; track url) {
+            <a
+              class="source-pill"
+              [href]="url"
+              target="_blank"
+              rel="noopener noreferrer"
+              [title]="url"
+              (click)="onSourceClick(url)"
+            >
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path
+                  d="M11 3h6v6M17 3l-8 8M8 5H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-3"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+              <span>{{ formatSourceLabel(url) }}</span>
+            </a>
+          }
+        </div>
       }
     </div>
   }

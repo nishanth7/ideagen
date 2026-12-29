@@ -66,6 +66,9 @@ const WORKAROUND_SIGNALS = [
   'willing to pay',
   'switched to',
   'switched from',
+  'subscription',
+  'paid app',
+  'i paid',
 ];
 
 // Context showing the person runs a business or bills for their time, so a fix
@@ -383,7 +386,9 @@ async function searchReddit(niche, subreddits, signal, deep = true, queryOverrid
   const maxSubs = queryOverride ? 0 : deep ? Math.min(subreddits.length, 4) : Math.min(subreddits.length, 2);
   for (let i = 0; i < maxSubs; i++) {
     const sub = subreddits[i];
-    const term = painTerms[i % painTerms.length];
+    // Alternate between the topic itself and general buying/pain phrases, because
+    // broad communities (r/smallbusiness) are mostly off-topic without the topic.
+    const term = i % 2 === 0 ? clean : painTerms[i % painTerms.length];
     requests.push(
       searchRedditPosts({ query: term, subreddit: sub, size: 8, afterEpoch, signal }).then((data) => ({
         kind: 'sub',
@@ -906,7 +911,10 @@ export async function searchPainPointsFree(niche, options = {}) {
  */
 export async function fetchIndustryPainSignals(vertical, signal) {
   const subs = vertical?.subreddits || [];
-  const terms = ['spreadsheet', 'manually', 'frustrating', 'is there a tool', 'too expensive'];
+  const topic = vertical?.searchTerm;
+  const terms = topic
+    ? [`${topic} software`, `${topic} tool`, topic]
+    : ['spreadsheet', 'manually', 'frustrating', 'is there a tool', 'too expensive'];
   const after = recencyCutoffEpochSeconds();
 
   const requests = subs.slice(0, 3).map((sub, idx) => {

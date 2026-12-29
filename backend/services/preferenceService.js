@@ -2,7 +2,7 @@ import { FeedbackEvent, FEEDBACK_EVENT_TYPES, DELETE_REASONS } from '../models/F
 import { Idea } from '../models/Idea.js';
 import { RejectedIdea } from '../models/RejectedIdea.js';
 import { embedTexts, embeddingsAvailable } from './aiProviderService.js';
-import { cosineSimilarity, ideaEmbeddingText } from './ideaDedupeService.js';
+import { cosineSimilarity, EMBEDDING_TEXT_VERSION, ideaEmbeddingText } from './ideaDedupeService.js';
 
 // ---------------------------------------------------------------------------
 // Tunables
@@ -432,7 +432,7 @@ export async function recomputeAllPersonalFit() {
     const profile = await loadPreferenceProfile({ force: true });
 
     if (embeddingsAvailable()) {
-      const missing = await Idea.find({ embedding: { $exists: false } })
+      const missing = await Idea.find({ embeddingVersion: { $ne: EMBEDDING_TEXT_VERSION } })
         .limit(200)
         .select('problemSummary proposedMicroSaaS targetCustomer')
         .lean();
@@ -441,7 +441,10 @@ export async function recomputeAllPersonalFit() {
           const vectors = await embedTexts(missing.map(ideaEmbeddingText));
           await Idea.bulkWrite(
             missing.map((idea, i) => ({
-              updateOne: { filter: { _id: idea._id }, update: { $set: { embedding: vectors[i] } } },
+              updateOne: {
+                filter: { _id: idea._id },
+                update: { $set: { embedding: vectors[i], embeddingVersion: EMBEDDING_TEXT_VERSION } },
+              },
             }))
           );
         } catch (err) {
@@ -547,6 +550,7 @@ export async function rememberRejectedIdeas(ideas = [], { reason = null, weight 
       reason: reason && (DELETE_REASONS.includes(reason) || reason === 'bulk_cleanup') ? reason : null,
       weight,
       embedding: Array.isArray(idea.embedding) && idea.embedding.length ? idea.embedding : undefined,
+      embeddingVersion: idea.embeddingVersion,
     }));
 
     const missing = docs.filter((d) => !d.embedding);
@@ -555,6 +559,7 @@ export async function rememberRejectedIdeas(ideas = [], { reason = null, weight 
         const vectors = await embedTexts(missing.map(ideaEmbeddingText));
         missing.forEach((d, i) => {
           d.embedding = vectors[i];
+          d.embeddingVersion = EMBEDDING_TEXT_VERSION;
         });
       } catch {
         // Lexical dedupe still covers it.

@@ -180,6 +180,16 @@ export function filterSoloQualityIdeas(
 // Semantic (embedding) dedupe helpers — pure functions, easy to unit test.
 // ---------------------------------------------------------------------------
 
+/** Bump when ideaEmbeddingText changes: vectors built from different text are not comparable. */
+export const EMBEDDING_TEXT_VERSION = 2;
+
+/** Vectors that can be compared with newly embedded ideas. */
+export function currentEmbeddings(docs = []) {
+  return docs
+    .filter((d) => d?.embeddingVersion === EMBEDDING_TEXT_VERSION && Array.isArray(d.embedding) && d.embedding.length)
+    .map((d) => d.embedding);
+}
+
 export function ideaEmbeddingText(idea) {
   // Embed the core problem directly without shared boilerplate labels ("Problem: ... Product: ...")
   // that compress unrelated ideas into high baseline cosine similarity.

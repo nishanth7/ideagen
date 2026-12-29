@@ -1,6 +1,8 @@
 import { gatherLiveCompetitorSignals } from './competitorResearchService.js';
 import { scorePainSignal } from './freeSearchService.js';
 import { normalizeExtractedIdeas, normalizeSimilarProducts } from './ideaNormalizer.js';
+import { findCommonJob } from './industryCatalog.js';
+import { communityKeyFromUrl } from './marketReachService.js';
 import { hasSpendSignal, productKeyFromUrl } from './sellabilityService.js';
 import { stripHtml } from './webFetchUtils.js';
 
@@ -133,6 +135,7 @@ function extractToolsMentioned(text = '') {
 }
 
 function inferTargetCustomer(text = '', niche = '', industry = '') {
+  if (findCommonJob(industry)?.consumer) return `People looking for help with ${niche}`;
   const combined = `${niche} ${industry} ${text}`.toLowerCase();
   if (/shopify|woocommerce|ecommerce|amazon fba|online store/i.test(combined)) {
     return 'Small Shopify & online store owners';
@@ -277,6 +280,9 @@ export function extractIdeasWithoutAi(niche, snippets = [], { industry = '', max
     );
   });
 
+  const job = findCommonJob(industry);
+  const consumer = Boolean(job?.consumer);
+
   const rawCandidates = clusters.slice(0, maxIdeas).map((cluster) => {
     const items = cluster.items;
     const combinedText = items.map((s) => `${s.title || ''} ${s.content || ''}`).join(' ');
@@ -289,8 +295,10 @@ export function extractIdeasWithoutAi(niche, snippets = [], { industry = '', max
     return {
       problemSummary: buildProblemSummary(items, niche),
       targetCustomer: inferTargetCustomer(combinedText, niche, industry),
-      proposedMicroSaaS: inferProductPitch(combinedText, niche, incumbentTools),
-      monetizationModel: '$29/mo flat per team (or $19–$49/mo tiered)',
+      proposedMicroSaaS: consumer
+        ? `A simple app for ${niche} that does one job well.`
+        : inferProductPitch(combinedText, niche, incumbentTools),
+      monetizationModel: consumer ? '$5/mo or $39/year' : '$29/mo flat per team (or $19–$49/mo tiered)',
       incumbentTools,
       ourAdvantageSummary:
         incumbentTools.length > 0
@@ -304,7 +312,12 @@ export function extractIdeasWithoutAi(niche, snippets = [], { industry = '', max
       soloBuildability: 5,
       sourceUrls: items.map((s) => s.url).slice(0, 4),
       problemType: hasCompetitorGap ? 'underserved_segment' : 'workflow_gap',
-      buyerType: null,
+      buyerType: consumer ? 'consumer' : null,
+      // The communities these posts came from are where the buyers already are.
+      firstCustomerChannel: consumer
+        ? [...new Set(items.map((s) => communityKeyFromUrl(s.url)).filter((c) => c?.startsWith('r/')))].join(', ')
+        : '',
+      audienceReach: job?.reach ?? null,
       paymentEvidence,
     };
   });
