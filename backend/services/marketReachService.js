@@ -22,12 +22,26 @@ export const GENERIC_WORKAROUNDS =
 const FREE_TOOLS =
   /^(gmail|outlook|google (docs|forms|drive|calendar|workspace)|chatgpt|facebook|instagram|messenger|telegram|word|microsoft word|phone calls?|sticky notes?|calendar|virtual assistants?|va)$/i;
 
+/** Longer descriptions of the same workarounds: "Excel spreadsheets", "paper slips", "whiteboards". */
+const WORKAROUND_WORDS = /\b(spreadsheets?|excel|paper|whiteboards?|notebooks?|handwritten|manual(ly)?|by hand)\b/i;
+
 /** Tools people normally pay for, i.e. not spreadsheets, email or other free workarounds. */
 export function namedPaidTools(tools = []) {
   return (Array.isArray(tools) ? tools : []).filter((tool) => {
     const t = String(tool || '').trim();
-    return t.length > 1 && !GENERIC_WORKAROUNDS.test(t) && !FREE_TOOLS.test(t);
+    return t.length > 1 && !GENERIC_WORKAROUNDS.test(t) && !FREE_TOOLS.test(t) && !WORKAROUND_WORDS.test(t);
   });
+}
+
+/**
+ * Mongo filter for ideas with a large paying audience. Reach only counts once the
+ * evidence judge confirmed the idea: No-AI ideas get theirs from the topic alone.
+ */
+export function broadMarketFilter(minReach) {
+  return {
+    'validationScorecard.reachScore': { $gte: Math.min(10, Math.floor(minReach)) },
+    'verification.status': 'supported',
+  };
 }
 
 const MONEY_SPENT =

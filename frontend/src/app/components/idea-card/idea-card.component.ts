@@ -2,6 +2,11 @@ import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, Output, signal } from '@angular/core';
 import { Idea } from '../../models/idea.model';
 
+const FREE_WORKAROUNDS =
+  /^(e-?mails?|spreadsheets?|(microsoft )?excel|google (sheets|docs|forms|drive|calendar)|gmail|outlook|whatsapp|sms|text messages?|phone calls?|paper|pen and paper|notebooks?|manual( work)?)$/i;
+
+const WORKAROUND_WORDS = /\b(spreadsheets?|excel|paper|whiteboards?|notebooks?|handwritten|manual(ly)?|by hand)\b/i;
+
 @Component({
   selector: 'app-idea-card',
   standalone: true,
@@ -50,12 +55,16 @@ export class IdeaCardComponent {
     return Boolean(this.idea.validationScorecard?.totalScore);
   }
 
-  get hasNamedTools(): boolean {
-    return (this.idea.incumbentTools?.length ?? 0) > 0;
+  /** Tools people normally pay for; email or a spreadsheet is no proof of spending. */
+  get paidTools(): string[] {
+    return (this.idea.incumbentTools ?? []).filter(
+      (tool) => !FREE_WORKAROUNDS.test(tool.trim()) && !WORKAROUND_WORDS.test(tool)
+    );
   }
 
-  /** Audience size in plain words; null on ideas saved before reach was measured. */
+  /** Audience size in plain words; null until the evidence check has confirmed the idea. */
   get reachLabel(): string | null {
+    if (this.idea.verification?.status !== 'supported') return null;
     const consumer = this.idea.buyerType === 'consumer';
     switch (this.idea.audienceReach) {
       case 'mass':

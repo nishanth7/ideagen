@@ -33,6 +33,7 @@ import {
   rememberRejectedIdeas,
   resetLearning,
 } from '../services/preferenceService.js';
+import { broadMarketFilter } from '../services/marketReachService.js';
 import { DELETE_REASONS } from '../models/FeedbackEvent.js';
 import {
   getAutoRadarHistory,
@@ -460,7 +461,7 @@ router.get('/ideas', async (req, res, next) => {
 
     const parsedMinReach = Number(minReach);
     if (Number.isFinite(parsedMinReach) && parsedMinReach >= 1) {
-      filter['validationScorecard.reachScore'] = { $gte: Math.min(10, Math.floor(parsedMinReach)) };
+      Object.assign(filter, broadMarketFilter(parsedMinReach));
     }
 
     const parsedMinTotalScore = Number(minTotalScore);

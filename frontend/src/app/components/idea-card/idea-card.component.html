@@ -56,8 +56,8 @@
       <span class="monetization-label">Proof they pay</span>
       @if (idea.paymentEvidence) {
         <p>{{ idea.paymentEvidence }}</p>
-      } @else if (hasNamedTools) {
-        <p>They already use {{ idea.incumbentTools!.join(', ') }}</p>
+      } @else if (paidTools.length > 0) {
+        <p>They already use {{ paidTools.join(', ') }}</p>
       } @else {
         <p class="fact-note">None found in the cited posts</p>
       }
