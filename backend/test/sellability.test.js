@@ -83,7 +83,14 @@ describe('assessSellability', () => {
 });
 
 describe('normalizeExtractedIdeas sellability fields', () => {
-  const snippets = [{ url: 'https://www.reddit.com/r/x/comments/1/a/', title: 't', content: 'c', platform: 'Reddit' }];
+  const snippets = [
+    {
+      url: 'https://www.reddit.com/r/x/comments/1/a/',
+      title: 'Paying for reminders',
+      content: 'My agency pays a VA $400/mo and pays $99/mo for a tool just to chase clients.',
+      platform: 'Reddit',
+    },
+  ];
   const raw = (extra) => [
     { problemSummary: 'p', proposedMicroSaaS: 'm', willingnessToPayScore: 9, sourceUrls: [snippets[0].url], ...extra },
   ];
@@ -172,15 +179,44 @@ describe('hasSpendSignal', () => {
     }
   });
 
-  it('rejects vague effort and frustration', () => {
+  it('rejects vague effort, frustration, and negated spend claims', () => {
     for (const proof of [
       'getting those backgrounds identical is actually hard work for professionals',
       'this is so frustrating and annoying',
       'everyone hates doing this',
+      'we have no budget for software right now',
+      'why would anyone pay for this?',
+      'looking for a free alternative',
       '',
     ]) {
       assert.equal(hasSpendSignal(proof), false, proof);
     }
+  });
+
+  it('drops ungrounded/hallucinated paymentEvidence during normalization', () => {
+    const snippets = [
+      {
+        url: 'https://www.reddit.com/r/x/comments/1/a/',
+        title: 'Manual work',
+        content: 'I copy rows between spreadsheets every Friday and it is annoying.',
+        platform: 'Reddit',
+      },
+    ];
+    const [idea] = normalizeExtractedIdeas(
+      [
+        {
+          problemSummary: 'p',
+          proposedMicroSaaS: 'm',
+          willingnessToPayScore: 9,
+          sourceUrls: [snippets[0].url],
+          paymentEvidence: 'We pay a VA $500/mo to do this',
+        },
+      ],
+      'n',
+      snippets
+    ).ideas;
+    assert.equal(idea.paymentEvidence, '');
+    assert.equal(idea.willingnessToPayScore, 5);
   });
 
   it('drops vague proof during normalization, which caps willingness to pay', () => {

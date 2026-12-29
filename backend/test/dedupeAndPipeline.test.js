@@ -4,9 +4,10 @@ import {
   cosineSimilarity,
   filterDuplicateIdeas,
   filterSoloQualityIdeas,
+  ideaEmbeddingText,
   selectSemanticallyUnique,
 } from '../services/ideaDedupeService.js';
-import { applyVerificationVerdicts, combineUsage } from '../services/ideaPipelineService.js';
+import { applyVerificationVerdicts, combineUsage, hasSufficientFreshSignal } from '../services/ideaPipelineService.js';
 
 const idea = (problemSummary, proposedMicroSaaS, sourceUrls = ['https://a.com/1'], scorecard = {}) => ({
   problemSummary,
@@ -36,6 +37,29 @@ describe('filterDuplicateIdeas', () => {
       [idea('Landlords chase tenants for rent reminders', 'Rent reminder SMS app')]
     );
     assert.equal(uniqueIdeas.length, 1);
+  });
+
+  it('canonicalizes URLs before checking same-source duplicates', () => {
+    const existing = [
+      idea('Shops track supplier lead times in sheets', 'Alert tracker', ['https://www.reddit.com/r/shopify/1/']),
+    ];
+    const { uniqueIdeas, skippedCount } = filterDuplicateIdeas(
+      [idea('Merchants track supplier delays manually in sheets', 'Delay notifier', ['http://reddit.com/r/shopify/1'])],
+      existing
+    );
+    assert.equal(uniqueIdeas.length, 0);
+    assert.equal(skippedCount, 1);
+  });
+});
+
+describe('ideaEmbeddingText', () => {
+  it('omits boilerplate labels so cosine similarity reflects real problem similarity', () => {
+    const text = ideaEmbeddingText({
+      targetCustomer: 'Busy agencies',
+      problemSummary: 'Chasing overdue client approvals',
+      proposedMicroSaaS: 'Automated approval reminder link',
+    });
+    assert.equal(text, 'Chasing overdue client approvals — Automated approval reminder link');
   });
 });
 
@@ -89,6 +113,42 @@ describe('applyVerificationVerdicts', () => {
     assert.equal(kept.length, 2);
     assert.equal(kept[0].verification.status, 'supported');
     assert.equal(kept[1].verification.status, 'unchecked');
+  });
+});
+
+describe('hasSufficientFreshSignal', () => {
+  it('skips when fresh open threads lack concrete pain/workaround signal', () => {
+    const weak = [
+      {
+        url: 'https://www.reddit.com/r/x/comments/1/a/',
+        title: 'Cool photo',
+        content: 'Check out my new logo design.',
+      },
+      {
+        url: 'https://news.ycombinator.com/item?id=2',
+        title: 'Update log',
+        content: 'Just shipped version two today.',
+      },
+    ];
+    const res = hasSufficientFreshSignal(weak, []);
+    assert.equal(res.ok, false);
+    assert.match(res.reason, /pain or workaround/i);
+  });
+
+  it('passes when at least two fresh open threads show real pain or workaround signal', () => {
+    const strong = [
+      {
+        url: 'https://www.reddit.com/r/x/comments/1/a/',
+        title: 'Frustrated with manual spreadsheets',
+        content: 'My clients lose hours every week copying invoices manually into Excel.',
+      },
+      {
+        url: 'https://news.ycombinator.com/item?id=2',
+        title: 'Is there a tool for this?',
+        content: 'We are paying for Zapier and still have a tedious workaround for our team.',
+      },
+    ];
+    assert.equal(hasSufficientFreshSignal(strong, []).ok, true);
   });
 });
 

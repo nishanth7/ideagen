@@ -1,6 +1,8 @@
 import { gatherLiveCompetitorSignals } from './competitorResearchService.js';
 import { scorePainSignal } from './freeSearchService.js';
 import { normalizeExtractedIdeas, normalizeSimilarProducts } from './ideaNormalizer.js';
+import { findCommonJob } from './industryCatalog.js';
+import { communityKeyFromUrl } from './marketReachService.js';
 import { hasSpendSignal, productKeyFromUrl } from './sellabilityService.js';
 import { stripHtml } from './webFetchUtils.js';
 
@@ -133,6 +135,7 @@ function extractToolsMentioned(text = '') {
 }
 
 function inferTargetCustomer(text = '', niche = '', industry = '') {
+  if (findCommonJob(industry)?.consumer) return `People looking for help with ${niche}`;
   const combined = `${niche} ${industry} ${text}`.toLowerCase();
   if (/shopify|woocommerce|ecommerce|amazon fba|online store/i.test(combined)) {
     return 'Small Shopify & online store owners';
@@ -277,6 +280,9 @@ export function extractIdeasWithoutAi(niche, snippets = [], { industry = '', max
     );
   });
 
+  const job = findCommonJob(industry);
+  const consumer = Boolean(job?.consumer);
+
   const rawCandidates = clusters.slice(0, maxIdeas).map((cluster) => {
     const items = cluster.items;
     const combinedText = items.map((s) => `${s.title || ''} ${s.content || ''}`).join(' ');
@@ -289,22 +295,29 @@ export function extractIdeasWithoutAi(niche, snippets = [], { industry = '', max
     return {
       problemSummary: buildProblemSummary(items, niche),
       targetCustomer: inferTargetCustomer(combinedText, niche, industry),
-      proposedMicroSaaS: inferProductPitch(combinedText, niche, incumbentTools),
-      monetizationModel: '$29/mo flat per team (or $19–$49/mo tiered)',
+      proposedMicroSaaS: consumer
+        ? `A simple app for ${niche} that does one job well.`
+        : inferProductPitch(combinedText, niche, incumbentTools),
+      monetizationModel: consumer ? '$5/mo or $39/year' : '$29/mo flat per team (or $19–$49/mo tiered)',
       incumbentTools,
       ourAdvantageSummary:
         incumbentTools.length > 0
-          ? `Focused single-workflow tool at $29/mo replacing manual workarounds and heavyweight ${incumbentTools.slice(0, 2).join(' / ')} setups.`
-          : `Replaces time-consuming manual copy-paste and spreadsheets with an immediate 2-minute setup.`,
-      revenuePotential: '100–150 small businesses × $29/mo = ~$2.9k–$4.3k MRR',
+          ? `Unvetted thread referencing ${incumbentTools.slice(0, 2).join(' / ')}. Run AI analysis to validate positioning.`
+          : `Unvetted manual workflow thread. Run AI analysis to validate positioning.`,
+      revenuePotential: '',
       painFrequency: painRaw,
       workaroundProof: hasWorkaround ? Math.min(8, painRaw + 1) : 4,
       competitorWeakness: hasCompetitorGap ? 7 : 5,
-      willingnessToPayScore: paymentEvidence ? Math.min(8, painRaw + 1) : 5,
-      soloBuildability: 8,
+      willingnessToPayScore: paymentEvidence ? Math.min(7, painRaw) : 4,
+      soloBuildability: 5,
       sourceUrls: items.map((s) => s.url).slice(0, 4),
       problemType: hasCompetitorGap ? 'underserved_segment' : 'workflow_gap',
-      buyerType: 'business',
+      buyerType: consumer ? 'consumer' : null,
+      // The communities these posts came from are where the buyers already are.
+      firstCustomerChannel: consumer
+        ? [...new Set(items.map((s) => communityKeyFromUrl(s.url)).filter((c) => c?.startsWith('r/')))].join(', ')
+        : '',
+      audienceReach: job?.reach ?? null,
       paymentEvidence,
     };
   });
@@ -319,11 +332,9 @@ export function extractIdeasWithoutAi(niche, snippets = [], { industry = '', max
       verification: {
         status: 'unchecked',
         confidence: null,
-        reason: 'Rule-based extraction (No-AI mode) directly from cited live discussions',
-        sellable: true,
-        sellableReason: idea.paymentEvidence
-          ? 'Concrete time or spend signal found in live threads'
-          : 'Business workflow gap matched rule-based criteria',
+        reason: 'Raw thread from No-AI mode (unvetted — not verified by AI)',
+        sellable: null,
+        sellableReason: '',
       },
     })),
     rejectedNoEvidence,

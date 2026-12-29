@@ -2,7 +2,8 @@ import { FeedbackEvent, FEEDBACK_EVENT_TYPES, DELETE_REASONS } from '../models/F
 import { Idea } from '../models/Idea.js';
 import { RejectedIdea } from '../models/RejectedIdea.js';
 import { embedTexts, embeddingsAvailable } from './aiProviderService.js';
-import { cosineSimilarity, ideaEmbeddingText } from './ideaDedupeService.js';
+import { backfillEmbeddings } from './embeddingBackfillService.js';
+import { cosineSimilarity, EMBEDDING_TEXT_VERSION, ideaEmbeddingText } from './ideaDedupeService.js';
 
 // ---------------------------------------------------------------------------
 // Tunables
@@ -431,24 +432,7 @@ export async function recomputeAllPersonalFit() {
     invalidateProfile();
     const profile = await loadPreferenceProfile({ force: true });
 
-    if (embeddingsAvailable()) {
-      const missing = await Idea.find({ embedding: { $exists: false } })
-        .limit(200)
-        .select('problemSummary proposedMicroSaaS targetCustomer')
-        .lean();
-      if (missing.length) {
-        try {
-          const vectors = await embedTexts(missing.map(ideaEmbeddingText));
-          await Idea.bulkWrite(
-            missing.map((idea, i) => ({
-              updateOne: { filter: { _id: idea._id }, update: { $set: { embedding: vectors[i] } } },
-            }))
-          );
-        } catch (err) {
-          console.warn('[preferences] embedding backfill failed:', err?.message || err);
-        }
-      }
-    }
+    if (embeddingsAvailable()) await backfillEmbeddings(Idea, { limit: 50 });
 
     const ideas = await Idea.find().select('+embedding').lean();
 
@@ -547,6 +531,7 @@ export async function rememberRejectedIdeas(ideas = [], { reason = null, weight 
       reason: reason && (DELETE_REASONS.includes(reason) || reason === 'bulk_cleanup') ? reason : null,
       weight,
       embedding: Array.isArray(idea.embedding) && idea.embedding.length ? idea.embedding : undefined,
+      embeddingVersion: idea.embeddingVersion,
     }));
 
     const missing = docs.filter((d) => !d.embedding);
@@ -555,6 +540,7 @@ export async function rememberRejectedIdeas(ideas = [], { reason = null, weight 
         const vectors = await embedTexts(missing.map(ideaEmbeddingText));
         missing.forEach((d, i) => {
           d.embedding = vectors[i];
+          d.embeddingVersion = EMBEDDING_TEXT_VERSION;
         });
       } catch {
         // Lexical dedupe still covers it.

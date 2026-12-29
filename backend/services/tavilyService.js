@@ -18,9 +18,9 @@ const TAVILY_USAGE_ENDPOINT = 'https://api.tavily.com/usage';
 export function buildPainPointQueries(niche, deep = true) {
   const cleanNiche = niche.trim();
   const base = [
-    `site:reddit.com "${cleanNiche}" "is there a tool" OR "I wish there was"`,
-    `site:reddit.com "${cleanNiche}" "frustrating" OR "hate doing" OR "spreadsheet"`,
-    `"${cleanNiche}" "alternative to" OR "too expensive" OR "switched from"`,
+    `site:reddit.com "${cleanNiche}" ("is there a tool" OR "is there a saas" OR "currently paying for")`,
+    `site:reddit.com "${cleanNiche}" ("alternative to" OR "switched from" OR "hired a va" OR "spreadsheet")`,
+    `"${cleanNiche}" ("too expensive" OR "looking for an alternative" OR "budget for")`,
   ];
   if (deep) {
     base.push(

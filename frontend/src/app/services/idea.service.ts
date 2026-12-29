@@ -41,6 +41,11 @@ export interface IdeaQueryOptions {
   bookmarked?: boolean;
   q?: string;
   minScore?: number;
+  minTotalScore?: number;
+  minReach?: number;
+  verified?: boolean;
+  hasPaymentProof?: boolean;
+  minSources?: number;
   sort?: VaultSortChoice;
   page?: number;
   limit?: number;
@@ -88,6 +93,21 @@ export class IdeaService {
     }
     if (options?.minScore && options.minScore > 0) {
       params = params.set('minScore', String(options.minScore));
+    }
+    if (options?.minTotalScore && options.minTotalScore >= 5) {
+      params = params.set('minTotalScore', String(options.minTotalScore));
+    }
+    if (options?.minReach && options.minReach > 0) {
+      params = params.set('minReach', String(options.minReach));
+    }
+    if (options?.verified) {
+      params = params.set('verified', 'true');
+    }
+    if (options?.hasPaymentProof) {
+      params = params.set('hasPaymentProof', 'true');
+    }
+    if (options?.minSources && options.minSources >= 2) {
+      params = params.set('minSources', String(options.minSources));
     }
     if (options?.sort) {
       params = params.set('sort', options.sort);

@@ -1,3 +1,5 @@
+import { canonicalUrl } from './ideaNormalizer.js';
+
 const STOP_WORDS = new Set([
   'the',
   'and',
@@ -65,9 +67,9 @@ function jaccardSimilarity(setA, setB) {
 
 function samePrimaryUrls(urlsA = [], urlsB = []) {
   if (!urlsA.length || !urlsB.length) return false;
-  const setA = new Set(urlsA);
+  const setA = new Set(urlsA.map(canonicalUrl).filter(Boolean));
   let overlap = 0;
-  for (const u of urlsB) {
+  for (const u of urlsB.map(canonicalUrl).filter(Boolean)) {
     if (setA.has(u)) overlap += 1;
   }
   return overlap > 0 && overlap >= Math.min(urlsA.length, urlsB.length);
@@ -178,8 +180,22 @@ export function filterSoloQualityIdeas(
 // Semantic (embedding) dedupe helpers — pure functions, easy to unit test.
 // ---------------------------------------------------------------------------
 
+/** Bump when ideaEmbeddingText changes: vectors built from different text are not comparable. */
+export const EMBEDDING_TEXT_VERSION = 2;
+
+/** Vectors that can be compared with newly embedded ideas. */
+export function currentEmbeddings(docs = []) {
+  return docs
+    .filter((d) => d?.embeddingVersion === EMBEDDING_TEXT_VERSION && Array.isArray(d.embedding) && d.embedding.length)
+    .map((d) => d.embedding);
+}
+
 export function ideaEmbeddingText(idea) {
-  return `${idea?.targetCustomer || ''}. Problem: ${idea?.problemSummary || ''} Product: ${idea?.proposedMicroSaaS || ''}`.trim();
+  // Embed the core problem directly without shared boilerplate labels ("Problem: ... Product: ...")
+  // that compress unrelated ideas into high baseline cosine similarity.
+  const problem = String(idea?.problemSummary || '').trim();
+  const pitch = String(idea?.proposedMicroSaaS || '').trim();
+  return [problem, pitch].filter(Boolean).join(' — ');
 }
 
 export function cosineSimilarity(a = [], b = []) {

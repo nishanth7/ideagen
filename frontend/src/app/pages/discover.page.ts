@@ -31,9 +31,9 @@ import { WorkspaceStore } from '../services/workspace.store';
               name="nicheQuery"
               [ngModel]="ws.nicheQuery()"
               (ngModelChange)="ws.nicheQuery.set($event)"
-              placeholder="Enter a niche, e.g. Embedded / IoT, Dental clinics, Indian SMBs"
+              placeholder="Enter a common problem, e.g. overdue invoices, meal planning"
               autocomplete="off"
-              aria-label="Target niche"
+              aria-label="Problem to scan"
               [disabled]="ws.isScanning()"
             />
           </div>
@@ -144,11 +144,11 @@ import { WorkspaceStore } from '../services/workspace.store';
             @if (ws.lastScanNiche()) {
               <h3>No new ideas this time</h3>
               <p>
-                Everything found was filtered out as weak, duplicate or similar to ideas you deleted. Try a narrower
-                niche or another source.
+                Everything found was too narrow, a duplicate, or had no sign that people pay. Try a problem more people
+                share, or another source.
               </p>
             } @else {
-              <h3>Start with a niche</h3>
+              <h3>Start with a common problem</h3>
               <p>New ideas from your scan appear here. Everything is also saved to your vault.</p>
               <a class="btn btn-outline" routerLink="/ideas">Open the vault</a>
             }

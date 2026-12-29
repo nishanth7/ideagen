@@ -154,55 +154,22 @@
     border-color var(--transition-oneui);
 }
 
-.monetization-top {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 10px;
-
-  > div {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-}
-
-.revenue-target-chip {
-  text-align: left;
-}
-
-.revenue-value {
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: var(--score-high-text);
-}
-
-.advantage-callout {
-  padding-top: 8px;
-  border-top: 1px solid var(--border-subtle);
+.fact {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 
   p {
     margin: 0;
-    font-size: 0.83rem;
+    font-size: 0.88rem;
     line-height: 1.45;
     color: var(--text-primary);
   }
-}
 
-.advantage-tag {
-  display: inline-block;
-  width: fit-content;
-  padding: 2px 8px;
-  border-radius: var(--radius-pill);
-  background-color: var(--score-high-bg);
-  color: var(--score-high-text);
-  font-size: 0.7rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  .fact-note {
+    font-size: 0.82rem;
+    color: var(--text-secondary);
+  }
 }
 
 .competitors-box {
@@ -317,12 +284,6 @@
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--text-secondary);
-}
-
-.monetization-value {
-  font-size: 0.9rem;
-  font-weight: 600;
-  color: var(--text-primary);
 }
 
 .details-toggle-row {
@@ -528,6 +489,10 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: nowrap;
+  // undo the full-width .card-actions primitive inside the footer
+  padding: 0;
+  border-top: 0;
 }
 
 .icon-btn {

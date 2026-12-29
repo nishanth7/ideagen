@@ -10,6 +10,7 @@ import {
   normalizeSimilarProducts,
   normalizeVerificationVerdicts,
 } from './ideaNormalizer.js';
+import { AUDIENCE_REACH } from './marketReachService.js';
 import { createAbortError, createTimeoutError, withRetry, withTimeoutSignal } from './webFetchUtils.js';
 
 const SCORE = (description) => ({
@@ -21,8 +22,9 @@ const SCORE = (description) => ({
 
 const IDEA_LIST_SCHEMA = {
   type: Type.ARRAY,
-  description: 'List of 2 to 4 distinct, evidence-backed Micro-SaaS startup opportunities.',
-  minItems: 1,
+  description:
+    'List of 0 to 4 distinct, evidence-backed Micro-SaaS startup opportunities. Return an empty array if the evidence does not support any sellable idea.',
+  minItems: 0,
   maxItems: 4,
   items: {
     type: Type.OBJECT,
@@ -75,18 +77,35 @@ const IDEA_LIST_SCHEMA = {
         type: Type.STRING,
         enum: ['workflow_gap', 'underserved_segment', 'vendor_bug', 'consumer_annoyance'],
         description:
-          'What kind of problem this is. workflow_gap: recurring manual work many businesses do with spreadsheets/email/VAs because no fitting tool exists. underserved_segment: tools exist but are too expensive, complex or generic for this specific buyer. vendor_bug: a bug, outage or missing feature in ONE named product that its own vendor should fix. consumer_annoyance: a personal or hobby inconvenience with no business budget behind it.',
+          'What kind of problem this is. workflow_gap: recurring manual work many businesses or households do with spreadsheets, email or paid help because no fitting tool exists. underserved_segment: tools exist but are too expensive, complex or generic for this specific buyer. vendor_bug: a bug, outage or missing feature in ONE named product that its own vendor should fix. consumer_annoyance: a minor personal inconvenience people would not pay to fix (a consumer problem people DO pay for is workflow_gap or underserved_segment).',
       },
       buyerType: {
         type: Type.STRING,
         enum: ['business', 'professional', 'consumer', 'hobbyist'],
         description:
-          'Who would pay. business: a company or team pays from a business budget. professional: a freelancer or self-employed person who earns money in this workflow. consumer: an individual paying from personal money. hobbyist: unpaid hobby or side activity.',
+          'Who would pay. business: a company or team pays from a business budget. professional: a freelancer or self-employed person who earns money in this workflow. consumer: an individual who pays from personal money, including for a hobby they spend on. hobbyist: a hobby or side activity nobody pays for.',
       },
       paymentEvidence: {
         type: Type.STRING,
         description:
           'Short quote or close paraphrase FROM THE SNIPPETS proving money or paid time is already spent on this problem (paying for a tool, hiring help, hours lost per week, lost revenue or clients). Empty string if the snippets show none. Never invent it.',
+      },
+      audienceReach: {
+        type: Type.STRING,
+        enum: AUDIENCE_REACH,
+        description:
+          "How many buyers share this problem. mass: most small businesses or freelancers whatever their trade, or many millions of people. industry: one large industry with roughly 100,000+ businesses, or a consumer group of 1 million+ people. narrow: one specialty, job title or one tool's users.",
+      },
+      audienceExamples: {
+        type: Type.ARRAY,
+        maxItems: 5,
+        items: { type: Type.STRING },
+        description: '2 to 5 different buyer groups that have this exact problem, in plain words.',
+      },
+      firstCustomerChannel: {
+        type: Type.STRING,
+        description:
+          'Concrete channel where a solo founder can reach the first 10 paying customers (e.g. a specific subreddit, marketplace, directory, or search query). Empty string if unclear.',
       },
     },
     required: [
@@ -106,6 +125,9 @@ const IDEA_LIST_SCHEMA = {
       'problemType',
       'buyerType',
       'paymentEvidence',
+      'audienceReach',
+      'audienceExamples',
+      'firstCustomerChannel',
     ],
   },
 };
@@ -115,7 +137,8 @@ const NICHE_SUGGESTION_SCHEMA = {
   properties: {
     niche: {
       type: Type.STRING,
-      description: 'A specific, underserved B2B or prosumer Micro-SaaS niche (2 to 3 words) not in the excluded list.',
+      description:
+        'An everyday problem (2 to 3 words) that a very large number of businesses or consumers share and pay to solve, not in the excluded list.',
     },
     rationale: {
       type: Type.STRING,
@@ -193,11 +216,17 @@ const VERIFICATION_SCHEMA = {
       sellable: {
         type: Type.BOOLEAN,
         description:
-          'True only if a business or working professional would plausibly pay $20+/month for the proposed product to fix this problem.',
+          'True only if the stated buyer would plausibly pay for the proposed product: $20+/month for a business or professional, $3+/month or $25+/year for a consumer.',
       },
       sellableReason: { type: Type.STRING, description: 'One short sentence explaining the sellable verdict.' },
+      audienceReach: {
+        type: Type.STRING,
+        enum: AUDIENCE_REACH,
+        description:
+          "How many buyers share this problem. mass: most small businesses or freelancers whatever their trade, or many millions of people. industry: one large industry with roughly 100,000+ businesses, or a consumer group of 1 million+ people. narrow: one specialty, job title or one tool's users.",
+      },
     },
-    required: ['index', 'supported', 'confidence', 'reason', 'sellable', 'sellableReason'],
+    required: ['index', 'supported', 'confidence', 'reason', 'sellable', 'sellableReason', 'audienceReach'],
   },
 };
 
@@ -350,10 +379,14 @@ export async function extractMicroSaaSIdeas(niche, snippets, options = {}) {
     label: 'Idea extraction',
   });
 
-  if (!Array.isArray(parsed) || parsed.length === 0) {
-    const error = new Error('Gemini did not return any Micro-SaaS ideas.');
+  if (!Array.isArray(parsed)) {
+    const error = new Error('Gemini did not return a structured array of Micro-SaaS ideas.');
     error.statusCode = 502;
     throw error;
+  }
+
+  if (parsed.length === 0) {
+    return { ideas: [], rejectedNoEvidence: 0, usage };
   }
 
   const { ideas, rejectedNoEvidence } = normalizeExtractedIdeas(parsed, niche, snippets, industry, {
@@ -438,10 +471,10 @@ export async function researchCompetitorsWithGemini({ idea, competitorSnippets =
 /**
  * Second-pass judge: checks each idea's claim against its cited evidence quotes.
  */
-export async function verifyIdeasWithGemini({ ideas = [], signal } = {}) {
+export async function verifyIdeasWithGemini({ ideas = [], sourceSnippets = [], signal } = {}) {
   if (ideas.length === 0) return { verdicts: [], usage: null };
   const { parsed, usage } = await callGeminiJson({
-    prompt: buildIdeaVerificationPrompt({ ideas }),
+    prompt: buildIdeaVerificationPrompt({ ideas, sourceSnippets }),
     schema: VERIFICATION_SCHEMA,
     temperature: 0,
     signal,

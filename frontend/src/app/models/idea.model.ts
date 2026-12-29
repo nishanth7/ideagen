@@ -18,7 +18,7 @@ export interface IdeaVerification {
   status: 'supported' | 'unsupported' | 'unchecked';
   confidence: number | null;
   reason: string;
-  /** Would a business pay $20+/mo? null on older ideas or when the judge failed */
+  /** Would the stated buyer pay? null on older ideas or when the judge failed */
   sellable?: boolean | null;
   sellableReason?: string;
 }
@@ -34,6 +34,9 @@ export interface FilterStats {
   rejectedNoEvidence: number;
   rejectedLowQuality: number;
   rejectedNotSellable?: number;
+  rejectedTooNarrow?: number;
+  rejectedNoDemand?: number;
+  rejectedNoChannel?: number;
   duplicates: number;
   similarToRejected?: number;
   rejectedUnsupported: number;
@@ -51,6 +54,8 @@ export interface ValidationScorecard {
   modelScore?: number;
   /** Measured from cited sources: count, platforms, engagement, recency (1-10) */
   evidenceScore?: number;
+  /** Size of the paying audience (1-10); null on older ideas */
+  reachScore?: number | null;
   totalScore: number;
 }
 
@@ -65,8 +70,14 @@ export interface Idea {
   willingnessToPayScore: number;
   problemType?: 'workflow_gap' | 'underserved_segment' | 'vendor_bug' | 'consumer_annoyance' | null;
   buyerType?: 'business' | 'professional' | 'consumer' | 'hobbyist' | null;
+  /** How many people share this problem; null on older ideas */
+  audienceReach?: 'mass' | 'industry' | 'narrow' | null;
+  /** Other buyer groups with the same problem */
+  audienceExamples?: string[];
   /** Quote from the evidence showing money or paid time already spent */
   paymentEvidence?: string;
+  /** Concrete channel to reach the first 10 paying customers */
+  firstCustomerChannel?: string;
   incumbentTools?: string[];
   similarProducts?: SimilarProduct[];
   ourAdvantageSummary?: string;

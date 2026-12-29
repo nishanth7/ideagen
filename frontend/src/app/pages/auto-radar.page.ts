@@ -98,8 +98,8 @@ import { WorkspaceStore } from '../services/workspace.store';
                   [class.active]="ws.autoRadar()?.useAi === false"
                   (click)="ws.selectAutoRadarUseAi(false)"
                 >
-                  <strong>Without AI (Rule-based)</strong>
-                  <span>0 AI tokens · rotates industries/watchlist from live threads</span>
+                  <strong>Without AI (Raw threads)</strong>
+                  <span>0 AI tokens · saves unvetted threads only (not fact-checked or sellability-scored)</span>
                 </button>
               </div>
             </div>
