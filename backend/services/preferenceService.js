@@ -2,6 +2,7 @@ import { FeedbackEvent, FEEDBACK_EVENT_TYPES, DELETE_REASONS } from '../models/F
 import { Idea } from '../models/Idea.js';
 import { RejectedIdea } from '../models/RejectedIdea.js';
 import { embedTexts, embeddingsAvailable } from './aiProviderService.js';
+import { backfillEmbeddings } from './embeddingBackfillService.js';
 import { cosineSimilarity, EMBEDDING_TEXT_VERSION, ideaEmbeddingText } from './ideaDedupeService.js';
 
 // ---------------------------------------------------------------------------
@@ -431,27 +432,7 @@ export async function recomputeAllPersonalFit() {
     invalidateProfile();
     const profile = await loadPreferenceProfile({ force: true });
 
-    if (embeddingsAvailable()) {
-      const missing = await Idea.find({ embeddingVersion: { $ne: EMBEDDING_TEXT_VERSION } })
-        .limit(200)
-        .select('problemSummary proposedMicroSaaS targetCustomer')
-        .lean();
-      if (missing.length) {
-        try {
-          const vectors = await embedTexts(missing.map(ideaEmbeddingText));
-          await Idea.bulkWrite(
-            missing.map((idea, i) => ({
-              updateOne: {
-                filter: { _id: idea._id },
-                update: { $set: { embedding: vectors[i], embeddingVersion: EMBEDDING_TEXT_VERSION } },
-              },
-            }))
-          );
-        } catch (err) {
-          console.warn('[preferences] embedding backfill failed:', err?.message || err);
-        }
-      }
-    }
+    if (embeddingsAvailable()) await backfillEmbeddings(Idea, { limit: 50 });
 
     const ideas = await Idea.find().select('+embedding').lean();
 

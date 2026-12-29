@@ -7,6 +7,7 @@ import {
   verifyIdeasWithProvider,
 } from './aiProviderService.js';
 import { gatherLiveCompetitorSignals, verifyCompetitorProducts } from './competitorResearchService.js';
+import { backfillEmbeddings } from './embeddingBackfillService.js';
 import { scorePainSignal } from './freeSearchService.js';
 import {
   currentEmbeddings,
@@ -24,7 +25,6 @@ import { filterSellableIdeas, productKeyFromUrl } from './sellabilityService.js'
 
 const LEXICAL_POOL_SIZE = 300;
 const SEMANTIC_POOL_LIMIT = 5000;
-const BACKFILL_BATCH = 100;
 
 export function combineUsage(...usages) {
   const list = usages.filter(Boolean);
@@ -50,33 +50,6 @@ export async function loadRecentIdeasForDedupe(limit = LEXICAL_POOL_SIZE) {
 }
 
 /**
- * Embed saved or deleted ideas whose vector is missing or was built from an older
- * text format, so new ideas are compared like for like.
- */
-async function backfillEmbeddings(Model, signal) {
-  const missing = await Model.find({
-    embeddingVersion: { $ne: EMBEDDING_TEXT_VERSION },
-    problemSummary: { $nin: ['', null] },
-  })
-    .sort({ createdAt: -1 })
-    .limit(BACKFILL_BATCH)
-    .select('problemSummary proposedMicroSaaS targetCustomer')
-    .lean();
-  if (missing.length === 0) return 0;
-
-  const vectors = await embedTexts(missing.map(ideaEmbeddingText), { signal });
-  await Model.bulkWrite(
-    missing.map((idea, i) => ({
-      updateOne: {
-        filter: { _id: idea._id },
-        update: { $set: { embedding: vectors[i], embeddingVersion: EMBEDDING_TEXT_VERSION } },
-      },
-    }))
-  );
-  return missing.length;
-}
-
-/**
  * Drop candidates that are semantically equivalent to anything in the vault.
  * Attaches `embedding` to kept candidates so it is stored on insert.
  */
@@ -85,8 +58,8 @@ async function semanticDedupe(candidates, signal) {
     return { ideas: candidates, duplicates: 0, similarToRejected: 0, applied: false };
   }
 
-  await backfillEmbeddings(Idea, signal);
-  await backfillEmbeddings(RejectedIdea, signal);
+  await backfillEmbeddings(Idea, { signal });
+  await backfillEmbeddings(RejectedIdea, { signal });
 
   const [candidateVectors, existing, rejected] = await Promise.all([
     embedTexts(candidates.map(ideaEmbeddingText), { signal }),
