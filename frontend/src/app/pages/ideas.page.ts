@@ -156,8 +156,8 @@ import { IdeaScope, WorkspaceStore } from '../services/workspace.store';
           } @else if (scope === 'all' && ws.vaultBroadOnly() && ws.allIdeasCount() > 0) {
             <h3>No broad-market ideas yet</h3>
             <p>
-              Your {{ ws.allIdeasCount() | number }} saved ideas are older and have no market size score. New scans only
-              save problems that large groups already pay to solve.
+              Your {{ ws.allIdeasCount() | number }} saved ideas are older or not fact-checked. This view only shows
+              ideas an AI check confirmed and that large groups already pay to solve.
             </p>
             <button type="button" class="btn btn-outline" (click)="ws.setBroadOnly(false)">Show all ideas</button>
           } @else if (scope === 'starred') {

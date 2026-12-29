@@ -5,6 +5,7 @@ import { blendTotalScore, normalizeExtractedIdeas } from '../services/ideaNormal
 import { applyVerificationVerdicts } from '../services/ideaPipelineService.js';
 import { COMMON_JOBS, matchSubredditsForNiche, pickNextIndustryVertical } from '../services/industryCatalog.js';
 import {
+  broadMarketFilter,
   communityKeyFromUrl,
   computeReachScore,
   filterBroadPaidIdeas,
@@ -203,6 +204,43 @@ describe('consumer ideas', () => {
     assert.equal(idea.buyerType, 'consumer');
     assert.equal(idea.firstCustomerChannel, 'r/ynab');
     assert.equal(filterBroadPaidIdeas([idea]).ideas.length, 1);
+  });
+});
+
+describe('free workarounds', () => {
+  it('are never counted as tools people pay for, however they are worded', () => {
+    assert.deepEqual(
+      namedPaidTools(['Excel spreadsheets', 'Paper slips', 'Whiteboards', 'email', 'manual data entry', 'QuickBooks']),
+      ['QuickBooks']
+    );
+  });
+});
+
+describe('broad market filter', () => {
+  it('only accepts ideas whose evidence was checked', () => {
+    assert.deepEqual(broadMarketFilter(5.7), {
+      'validationScorecard.reachScore': { $gte: 5 },
+      'verification.status': 'supported',
+    });
+    assert.equal(broadMarketFilter(50)['validationScorecard.reachScore'].$gte, 10);
+  });
+
+  it('leaves No-AI ideas unchecked, so they never qualify', () => {
+    const { ideas } = extractIdeasWithoutAi(
+      'overdue invoices',
+      [
+        {
+          title: 'Clients keep ignoring overdue invoices',
+          url: reddit('smallbusiness', 9),
+          content:
+            'We pay $200 a month for QuickBooks and still chase overdue invoices by hand. Is there a tool for this?',
+          platform: 'Reddit',
+        },
+      ],
+      { industry: 'Getting Paid & Invoicing' }
+    );
+    assert.ok(ideas.length > 0);
+    for (const idea of ideas) assert.notEqual(idea.verification.status, broadMarketFilter(5)['verification.status']);
   });
 });
 
