@@ -2,25 +2,25 @@
 
 Revised 2026-12-02 after the research in [reports/Micro SaaS factory growth playbook.md](../reports/Micro%20SaaS%20factory%20growth%20playbook.md).
 
-**One-line strategy:** the factory's product is *calibrated decisions*, not landing pages. It kills ideas fast and cheaply, only says "build" when people commit money at a stated price, prefers B2B ideas that live where buyers already search (marketplaces, "alternative to X", the original pain thread), and concentrates effort on 2–4 earning products. SEO and AI-search visibility come later, only for products with traction.
+**One-line strategy:** the factory's product is _calibrated decisions_, not landing pages. It kills ideas fast and cheaply, only says "build" when people commit money at a stated price, prefers B2B ideas that live where buyers already search (marketplaces, "alternative to X", the original pain thread), and concentrates effort on 2–4 earning products. SEO and AI-search visibility come later, only for products with traction.
 
 ---
 
 ## 1. Decisions already made
 
-| Area | Decision |
-|---|---|
-| Hosting | Existing InterServer VM behind Cloudflare (free plan), wildcard `*.nanolinks.app` |
-| Email | Resend, sending from one warmed `mail.` subdomain, idea name in the From display name |
-| Approvals | Founder approves: design, publish, noindex→index, public posts, broadcasts, submissions, any spend, kill/graduate decisions |
-| Design input | Reference URLs, free-text instructions, logo/screenshot uploads |
-| Validation v1 | Waitlist + qualifying survey + honest fake-door at **real** prices; real pre-orders only after legal review |
-| **New: indexing** | Idea subdomains are **noindex by default**. Winners graduate to their own domain; losers are removed (410) within days of a kill |
-| **New: idea types** | `standalone` · `marketplace` (Shopify, Atlassian/Jira, monday.com, Chrome, WordPress, MCP) · `free-tool-first` |
-| **New: positioning** | B2B by default. Pricing floor: entry $29–49/mo, main tier $79–149/mo, annual = 2 months free. Consumer ideas under $10/mo must justify a free distribution channel. The idea generator surfaces both B2B and paid consumer ideas (since 2026-12-29); consumer ideas must show people already spending money |
-| **New: build trigger** | "Build" requires money or stated-price commitments — never signups alone |
-| **Studio domain** | `nanolinks.app` (already owned). Ideas are validated on `<slug>.nanolinks.app`; admin on `admin.nanolinks.app`; email from `mail.nanolinks.app`. Check Google Safe Browsing + MXToolbox blacklists before go-live |
-| **Graduation domains** | Bought only after Gate 1 "Build" (approval required): `.in` for India-focused products, `.com` (else `.app`/`.io`) for global ones. Never cheap promo TLDs (`.site`, `.online`, `.xyz`, `.top`) — abuse-flagged, low B2B trust, high renewals |
+| Area                   | Decision                                                                                                                                                                                                                                                                                                    |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hosting                | Existing InterServer VM behind Cloudflare (free plan), wildcard `*.nanolinks.app`                                                                                                                                                                                                                           |
+| Email                  | Resend, sending from one warmed `mail.` subdomain, idea name in the From display name                                                                                                                                                                                                                       |
+| Approvals              | Founder approves: design, publish, noindex→index, public posts, broadcasts, submissions, any spend, kill/graduate decisions                                                                                                                                                                                 |
+| Design input           | Reference URLs, free-text instructions, logo/screenshot uploads                                                                                                                                                                                                                                             |
+| Validation v1          | Waitlist + qualifying survey + honest fake-door at **real** prices; real pre-orders only after legal review                                                                                                                                                                                                 |
+| **New: indexing**      | Idea subdomains are **noindex by default**. Winners graduate to their own domain; losers are removed (410) within days of a kill                                                                                                                                                                            |
+| **New: idea types**    | `standalone` · `marketplace` (Shopify, Atlassian/Jira, monday.com, Chrome, WordPress, MCP) · `free-tool-first`                                                                                                                                                                                              |
+| **New: positioning**   | B2B by default. Pricing floor: entry $29–49/mo, main tier $79–149/mo, annual = 2 months free. Consumer ideas under $10/mo must justify a free distribution channel. The idea generator surfaces both B2B and paid consumer ideas (since 2026-12-29); consumer ideas must show people already spending money |
+| **New: build trigger** | "Build" requires money or stated-price commitments — never signups alone                                                                                                                                                                                                                                    |
+| **Studio domain**      | `nanolinks.app` (already owned). Ideas are validated on `<slug>.nanolinks.app`; admin on `admin.nanolinks.app`; email from `mail.nanolinks.app`. Check Google Safe Browsing + MXToolbox blacklists before go-live                                                                                           |
+| **Graduation domains** | Bought only after Gate 1 "Build" (approval required): `.in` for India-focused products, `.com` (else `.app`/`.io`) for global ones. Never cheap promo TLDs (`.site`, `.online`, `.xyz`, `.top`) — abuse-flagged, low B2B trust, high renewals                                                               |
 
 ---
 
@@ -30,8 +30,9 @@ Revised 2026-12-02 after the research in [reports/Micro SaaS factory growth play
 Pain signals (existing radar)
    │
    ▼
-Gate 0  SCORE ──── park ◄── < 5 pain posts / < 2 sources / no paid competitor or budget line
-   │                        consumer < $10/mo without free channel; "weekend-cloneable"
+Gate 0  SCORE ──── park ◄── no paid competitor or budget line; buyers would not pay;
+   │        │               consumer < $10/mo without free channel; score < 60
+   │        └── needs evidence ◄── < 5 pain posts / < 2 communities / nothing in 12 months / not fact-checked
    ▼
 Brief + design inputs → 2 variants → [founder approves] → LIVE (noindex)
    │
@@ -50,6 +51,8 @@ GRADUATE → own domain, indexable, SEO + AI visibility + retention kit
 SUNSET   → flat MRR 3 months: maintain or sell; < $300 MRR at 6 months with no growth: sunset
 Portfolio cap: max 2–4 products in active build/maintenance
 ```
+
+**Gate 0 in practice** (`backend/services/nicheScoreService.js`): eight weighted checks give a 0–100 score with a suggestion of _pursue_, _needs evidence_ or _park_. Missing data is never counted as failure: unknown checks are left out of the score and listed as things to find out. "Weekend-cloneable" (AI buildability 9–10) costs points and shows a warning but does not park on its own, because it is an AI estimate. The suggestion never blocks creating a project; each project keeps a snapshot of its score. The idea generator cites at most 4 posts per idea, so _Find more evidence_ on a starred idea (`backend/services/evidenceSearchService.js`) collects the rest, up to 10: the AI writes search phrases in the customer's words, then judges each post found on Reddit, Hacker News and StackExchange. A post is saved only when the AI's quote is really in it and its thread is not already counted; the idea is then fact-checked again on everything collected. It reads only and never posts. Without Reddit API credentials (`REDDIT_CLIENT_ID`/`REDDIT_CLIENT_SECRET`) Reddit is read through the PullPush mirror, which often fails under load; the result then says how many searches were answered.
 
 Every threshold is a starting heuristic; retune after the first 10–20 ideas using the factory's own logged data.
 
@@ -70,25 +73,26 @@ Public pages serve `X-Robots-Tag: noindex` + `<meta name="robots" content="noind
 
 ### Data model
 
-| Collection | Key fields |
-|---|---|
-| **Project** | ideaId, slug, type (standalone/marketplace/free-tool-first), status, gate, nicheScore{criteria…}, channelFit{platform, competitorCount, reviewCounts}, brief, styleProfile, pricing{plans}, indexable(bool), approvedVersionId, timebox{start, end}, verdict{decision, ci, reasons, decidedBy}, graduation{domain, at} |
-| **PageVersion** | projectId, version, spec(JSON), html, comments[], status |
-| **Asset** | projectId, type, path, colors |
-| **Lead** | projectId, email, consent{text, ip-hash, at, doubleOptInAt}, source/utm, isInternal, survey answers, fitScore, status |
-| **PricingClick** | projectId, leadId?, plan, price, at |
-| **Interview** | projectId, leadId, scheduledAt, notes, nextStep, commitment{type, amount} |
-| **Commitment** | projectId, leadId, kind (stated-price / LOI / pilot / pre-order), price, at |
-| **Event** | projectId, type, variant, utm, country, internal flag, ts (cookie-less, daily-hashed IP) |
-| **Approval** | projectId, kind, payload, status, approver, at |
-| **GrowthItem** | projectId, kind (reply-draft, listing, launch-kit, email, seo-page), content, status |
-| **EmailHealth** | day, sent, bounces, complaints, rate, throttle state |
+| Collection       | Key fields                                                                                                                                                                                                                                                                                                             |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Project**      | ideaId, slug, type (standalone/marketplace/free-tool-first), status, gate, nicheScore{criteria…}, channelFit{platform, competitorCount, reviewCounts}, brief, styleProfile, pricing{plans}, indexable(bool), approvedVersionId, timebox{start, end}, verdict{decision, ci, reasons, decidedBy}, graduation{domain, at} |
+| **PageVersion**  | projectId, version, spec(JSON), html, comments[], status                                                                                                                                                                                                                                                               |
+| **Asset**        | projectId, type, path, colors                                                                                                                                                                                                                                                                                          |
+| **Lead**         | projectId, email, consent{text, ip-hash, at, doubleOptInAt}, source/utm, isInternal, survey answers, fitScore, status                                                                                                                                                                                                  |
+| **PricingClick** | projectId, leadId?, plan, price, at                                                                                                                                                                                                                                                                                    |
+| **Interview**    | projectId, leadId, scheduledAt, notes, nextStep, commitment{type, amount}                                                                                                                                                                                                                                              |
+| **Commitment**   | projectId, leadId, kind (stated-price / LOI / pilot / pre-order), price, at                                                                                                                                                                                                                                            |
+| **Event**        | projectId, type, variant, utm, country, internal flag, ts (cookie-less, daily-hashed IP)                                                                                                                                                                                                                               |
+| **Approval**     | projectId, kind, payload, status, approver, at                                                                                                                                                                                                                                                                         |
+| **GrowthItem**   | projectId, kind (reply-draft, listing, launch-kit, email, seo-page), content, status                                                                                                                                                                                                                                   |
+| **EmailHealth**  | day, sent, bounces, complaints, rate, throttle state                                                                                                                                                                                                                                                                   |
 
 ---
 
 ## 4. Phased roadmap
 
 ### Phase 0 — Foundations
+
 - Domain + Cloudflare wildcard + Origin cert on nginx; `factory-public` and `factory-worker` PM2 apps; deploy script updates
 - Models above (Phase 0 subset: Project, Lead, Event, Approval, Suppression, EmailHealth), built-in MongoDB job queue (`services/jobQueueService.js`; no Agenda dependency), Approval inbox. Setup runbook: [FACTORY_SETUP.md](FACTORY_SETUP.md)
 - Public lead/event APIs: Turnstile, honeypot, rate limit, disposable-email filter, CORS
@@ -100,6 +104,7 @@ Public pages serve `X-Robots-Tag: noindex` + `<meta name="robots" content="noind
 **Done when:** `test.nanolinks.app` serves a noindex page whose form records a double-opted-in lead with consent and UTM.
 
 ### Phase 1 — Decision engine + page factory
+
 - **Niche scoring model** (Gate 0): B2B buyer, $50+ price ceiling, existing demand channel, clone resistance, expansion path, global sellability, independent pain-signal count, paid competitor. Shown on starred ideas; low scores suggest "park"
 - **Idea type + marketplace channel-fit tagging** (platform, category competitor and review counts)
 - Brief generator, design inputs, Style Profile, Page Spec JSON + block renderer
@@ -112,6 +117,7 @@ Public pages serve `X-Robots-Tag: noindex` + `<meta name="robots" content="noind
 **Done when:** a starred idea is scored, published, collects attributed signups and price clicks, and receives an automatic verdict recommendation at timebox end.
 
 ### Phase 2 — Stronger signals + borrowed distribution
+
 - Post-signup **qualifying survey** + **interview scheduler** (Cal.com link, Mom Test script, "commitment obtained?" log)
 - **Money-ask nudge:** at 20 confirmed signups, draft a stated-price commitment email to the top-fit 20 (approval required)
 - **Warm-list sequences** (welcome, update every 1–2 weeks, founding offer, launch) + **decay alarm** at 4 weeks without an update, hard alarm at 8
@@ -121,6 +127,7 @@ Public pages serve `X-Robots-Tag: noindex` + `<meta name="robots" content="noind
 - 2-variant A/B on headline/offer only (≥100 per arm, winner at ≥95% Beta-Binomial)
 
 ### Phase 3 — Graduation & operations
+
 - **Graduate/retire flow:** own domain + 301s + sitemap, or 410 + removal
 - **Technical SEO autopilot** (graduated only): sitemaps, canonicals, schema from real data (no fake ratings), Core Web Vitals budget (LCP ≤2.5s, INP ≤200ms, CLS ≤0.1), IndexNow, Search Console + Bing Webmaster, robots preset allowing OAI-SearchBot / Claude-SearchBot / PerplexityBot
 - **Portfolio dashboard:** MRR, growth, ARPA, churn, next-month return, countries, founder hours, estimated exit value (SDE × 3–4), kill/double-down alerts, 2–4 product cap
@@ -128,6 +135,7 @@ Public pages serve `X-Robots-Tag: noindex` + `<meta name="robots" content="noind
 - **Refundable pre-order / paid pilot / LOI** flows via Dodo or Paddle — **only after legal review** of refund and delivery obligations
 
 ### Phase 4 — Growth on earning products
+
 - **Data-first programmatic pages** (alternatives, vs, integrations) with fact-record, uniqueness (<70% similarity), demand and weekly cap (5–20/product) gates + human review queue
 - **Search Console loop:** positions 8–30 improvement queue, 90-day zero-impression prune suggestions, policy-watch feed
 - **AI-visibility tracker:** 10–30 buyer-intent prompts per product, ≥5 runs/prompt weekly across search-enabled APIs, mention rate with intervals, cost cap; AI-bot/referrer log; "cited third-party pages" outreach list
@@ -135,6 +143,7 @@ Public pages serve `X-Robots-Tag: noindex` + `<meta name="robots" content="noind
 - **Build-to-sell hygiene:** separate repo, domain, MoR account, analytics per product; ops docs
 
 ### Phase 5 — App builder
+
 - PRD from brief + survey + interviews + commitments
 - Templates per idea type: standalone SaaS, Shopify app, Chrome extension, WordPress plugin, Atlassian Forge app, MCP server
 - Coding agent builds in a per-product repo → deploy → beta invites to committed leads first
@@ -144,6 +153,7 @@ Public pages serve `X-Robots-Tag: noindex` + `<meta name="robots" content="noind
 ## 5. Guardrails (hard blocks in code, not settings)
 
 Never automated:
+
 - Posting/commenting/replying in any community; multiple accounts; vote solicitation
 - LinkedIn automation or scraping
 - Fake testimonials, reviews, logos, user counts, signup counters, statistics; review/rating schema without real reviews

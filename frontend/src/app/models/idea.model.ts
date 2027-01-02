@@ -1,3 +1,5 @@
+import type { NicheScore } from './factory.model';
+
 export interface EvidenceQuote {
   url: string;
   quote: string;
@@ -95,6 +97,10 @@ export interface Idea {
   researchDepth?: ResearchDepthChoice;
   signalsAnalyzedCount?: number;
   isBookmarked: boolean;
+  /** Last "find more evidence" run; null when never run */
+  evidenceSearch?: { at: string; checked: number; added: number } | null;
+  /** Gate 0 score; only on starred ideas */
+  nicheScore?: NicheScore;
   createdAt: string;
 }
 
@@ -365,6 +371,16 @@ export interface GenerateOneLinersResponse {
   providerUsed?: string;
   fallbackUsed?: boolean;
   usage?: GeminiUsage;
+  usageSummary?: UsageSummary;
+}
+
+export interface FindEvidenceResponse {
+  idea: Idea;
+  /** Posts the AI looked at */
+  checked: number;
+  /** Posts confirmed and saved */
+  added: number;
+  warnings: string[];
   usageSummary?: UsageSummary;
 }
 

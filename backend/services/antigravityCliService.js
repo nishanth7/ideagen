@@ -14,6 +14,12 @@ import {
   normalizeSimilarProducts,
   normalizeVerificationVerdicts,
 } from './ideaNormalizer.js';
+import {
+  buildEvidenceMatchPrompt,
+  buildEvidenceQueriesPrompt,
+  normalizeEvidenceMatches,
+  normalizeEvidenceQueries,
+} from './evidenceMatchService.js';
 import { createAbortError } from './webFetchUtils.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -22,6 +28,8 @@ const NICHE_SCHEMA_PATH = path.resolve(__dirname, '../schemas/nicheSuggestion.sc
 const ONE_LINERS_SCHEMA_PATH = path.resolve(__dirname, '../schemas/oneLiners.schema.json');
 const COMPETITORS_SCHEMA_PATH = path.resolve(__dirname, '../schemas/competitors.schema.json');
 const VERIFICATION_SCHEMA_PATH = path.resolve(__dirname, '../schemas/verification.schema.json');
+const EVIDENCE_QUERIES_SCHEMA_PATH = path.resolve(__dirname, '../schemas/evidenceQueries.schema.json');
+const EVIDENCE_MATCHES_SCHEMA_PATH = path.resolve(__dirname, '../schemas/evidenceMatches.schema.json');
 
 const NO_TOOLS_PREAMBLE = 'Do NOT run shell commands or inspect workspace files; analyze ONLY the content below.';
 
@@ -484,4 +492,28 @@ export async function verifyIdeasWithAntigravityCli({ ideas = [], sourceSnippets
     throw new Error('Antigravity CLI did not return evidence verdicts.');
   }
   return { verdicts: normalizeVerificationVerdicts(rawList, ideas.length), usage };
+}
+
+/** Search phrases and subreddits for finding more posts about an idea's problem. */
+export async function planEvidenceSearchWithAntigravityCli({ idea, signal } = {}) {
+  const { envelope, usage } = await runAgyPrompt({
+    promptInstruction: buildEvidenceQueriesPrompt({ idea }),
+    schemaPath: EVIDENCE_QUERIES_SCHEMA_PATH,
+    signal,
+  });
+  const parsed = extractStructuredFromCliPayload(envelope, (c) => (Array.isArray(c?.queries) ? c : null));
+  if (!parsed) throw new Error('Antigravity CLI did not return search phrases.');
+  return { ...normalizeEvidenceQueries(parsed), usage };
+}
+
+/** Which of the found posts show the same problem as the idea. */
+export async function matchEvidenceWithAntigravityCli({ idea, candidates = [], signal } = {}) {
+  const { envelope, usage } = await runAgyPrompt({
+    promptInstruction: buildEvidenceMatchPrompt({ idea, candidates }),
+    schemaPath: EVIDENCE_MATCHES_SCHEMA_PATH,
+    signal,
+  });
+  const rawList = extractStructuredFromCliPayload(envelope, pickArrayOrKey('matches'));
+  if (!Array.isArray(rawList)) throw new Error('Antigravity CLI did not return evidence matches.');
+  return { matches: normalizeEvidenceMatches(rawList, candidates), usage };
 }

@@ -1,0 +1,35 @@
+<section class="ns" aria-label="Gate 0 score">
+  <header class="ns-head">
+    <strong>Gate 0: worth a landing page?</strong>
+    <app-status-badge [status]="score().recommendation" />
+    <span class="ns-basis">
+      @if (score().score !== null) {
+        <strong>{{ score().score }}/100</strong> ·
+      }
+      {{ basis() }}
+    </span>
+  </header>
+
+  <div>
+    <span class="ns-label">{{ reasonsTitle() }}</span>
+    <ul class="ns-reasons">
+      @for (reason of score().reasons; track reason) {
+        <li>{{ reason }}</li>
+      }
+    </ul>
+    @for (warning of score().warnings; track warning) {
+      <p class="ns-warning"><strong>Watch out:</strong> {{ warning }}</p>
+    }
+  </div>
+
+  <ul class="ns-criteria">
+    @for (c of score().criteria; track c.key) {
+      <li>
+        <span class="ns-name">{{ c.label }}</span>
+        <span class="ns-points">{{ c.points === null ? 'No data' : c.points + '/' + c.weight }}</span>
+        <span class="ns-why">{{ c.reason }}</span>
+      </li>
+    }
+  </ul>
+  <p class="ns-why">A suggestion only. Checks without data are left out of the score, not counted against the idea.</p>
+</section>

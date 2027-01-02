@@ -1,5 +1,7 @@
 import { Component, OnInit, computed, input, output, signal } from '@angular/core';
 import { IconComponent } from '../icon/icon.component';
+import { nicheScoreLabel } from './factory-format';
+import { NicheScoreComponent } from './niche-score.component';
 import {
   CreateProjectRequest,
   FactoryProject,
@@ -39,7 +41,7 @@ const TYPE_LABELS: Record<ProjectType, { label: string; hint: string }> = {
 @Component({
   selector: 'app-project-form',
   standalone: true,
-  imports: [IconComponent],
+  imports: [IconComponent, NicheScoreComponent],
   templateUrl: './project-form.component.html',
   styleUrl: './project-form.component.scss',
 })
@@ -57,6 +59,7 @@ export class ProjectFormComponent implements OnInit {
 
   readonly limits = LIMITS;
   readonly val = eventValue;
+  readonly nicheScoreLabel = nicheScoreLabel;
   readonly types = PROJECT_TYPES.map((value) => ({ value, ...TYPE_LABELS[value] }));
   readonly formId = `pf-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -71,6 +74,7 @@ export class ProjectFormComponent implements OnInit {
   readonly touched = signal<Partial<Record<FieldKey, boolean>>>({});
   readonly submitted = signal(false);
 
+  readonly pickedIdea = computed(() => this.ideas().find((i) => i._id === this.ideaId()) ?? null);
   readonly effectiveSlug = computed(() => this.slug().trim() || slugify(this.name()));
   readonly urlPreview = computed(() => {
     const slug = this.effectiveSlug() || 'your-slug';

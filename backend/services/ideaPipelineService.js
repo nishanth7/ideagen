@@ -94,19 +94,21 @@ async function semanticDedupe(candidates, signal) {
   };
 }
 
+/** Recompute the reach and total score after an idea's audience or evidence changed. */
+export function rescoreReach(idea) {
+  const sc = idea.validationScorecard;
+  if (!sc) return idea;
+  const reachScore = computeReachScore(idea);
+  const totalScore =
+    sc.modelScore && sc.evidenceScore ? blendTotalScore(sc.modelScore, sc.evidenceScore, reachScore) : sc.totalScore;
+  return { ...idea, validationScorecard: { ...sc, reachScore, totalScore } };
+}
+
 /** Lower an idea's audience claim to the judge's, and rescore it. */
 function withJudgedReach(idea, judgedReach) {
   const audienceReach = narrowerReach(idea.audienceReach, judgedReach);
   if (!audienceReach || audienceReach === idea.audienceReach) return idea;
-  const next = { ...idea, audienceReach };
-  const sc = idea.validationScorecard;
-  if (sc) {
-    const reachScore = computeReachScore(next);
-    const totalScore =
-      sc.modelScore && sc.evidenceScore ? blendTotalScore(sc.modelScore, sc.evidenceScore, reachScore) : sc.totalScore;
-    next.validationScorecard = { ...sc, reachScore, totalScore };
-  }
-  return next;
+  return rescoreReach({ ...idea, audienceReach });
 }
 
 /**

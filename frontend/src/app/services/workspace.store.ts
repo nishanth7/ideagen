@@ -123,6 +123,8 @@ export class WorkspaceStore {
   // ---- Busy flags ----
   readonly busyIds = signal<Set<string>>(new Set());
   readonly researchingIds = signal<Set<string>>(new Set());
+  /** Running evidence searches: idea id → current step. */
+  readonly evidenceProgress = signal<Record<string, string | undefined>>({});
 
   // ---- Delete dialog / learning ----
   readonly pendingDeleteId = signal<string | null>(null);
@@ -545,6 +547,23 @@ export class WorkspaceStore {
         this.error(err, 'Failed to research competitors for this idea.');
       },
     });
+  }
+
+  async findMoreEvidence(id: string): Promise<void> {
+    if (this.evidenceProgress()[id]) return;
+    const setStep = (message: string) => this.evidenceProgress.update((all) => ({ ...all, [id]: message }));
+    setStep('Starting…');
+    try {
+      const res = await this.api.findMoreEvidence(id, this.selectedProvider(), setStep);
+      this.patchIdea(res.idea);
+      if (res.usageSummary) this.usageSummary.set(res.usageSummary);
+      const outcome = `Evidence search done: ${res.added} of ${res.checked} posts show the same problem.`;
+      this.notify([outcome, ...res.warnings.map((w) => `${w}.`)].join(' '), res.warnings.length ? 'info' : 'success');
+    } catch (err) {
+      this.notify(err instanceof Error ? err.message : 'Evidence search failed.', 'error');
+    } finally {
+      this.evidenceProgress.update(({ [id]: _done, ...rest }) => rest);
+    }
   }
 
   /** Opens the optional "why?" dialog; the reason teaches the preference model. */

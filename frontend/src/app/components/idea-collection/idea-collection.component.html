@@ -31,6 +31,9 @@
                 </span>
               </td>
               <td class="col-wide">
+                @if (idea.nicheScore; as ns) {
+                  <app-status-badge [status]="ns.recommendation" [label]="nicheScoreLabel(ns)" />
+                }
                 <strong class="table-headline">{{ idea.problemSummary }}</strong>
                 <p class="table-subtext">{{ idea.proposedMicroSaaS }}</p>
                 @if (idea.ourAdvantageSummary) {
@@ -51,7 +54,19 @@
                       Find Competitors &amp; Revenue
                     }
                   </button>
+                  @if (idea.nicheScore) {
+                    <button
+                      type="button"
+                      class="table-detail-btn"
+                      [disabled]="ws.isIdeaBusy(idea._id) || !!ws.evidenceProgress()[idea._id]"
+                      [title]="ws.evidenceProgress()[idea._id] ?? ''"
+                      (click)="ws.findMoreEvidence(idea._id)"
+                    >
+                      {{ ws.evidenceProgress()[idea._id] ? 'Finding evidence…' : 'Find more evidence' }}
+                    </button>
+                  }
                   @if (
+                    idea.nicheScore ||
                     idea.validationScorecard ||
                     (idea.evidenceQuotes?.length ?? 0) > 0 ||
                     (idea.similarProducts?.length ?? 0) > 0
@@ -140,6 +155,9 @@
               <tr class="table-expanded-row">
                 <td colspan="6">
                   <div class="table-expanded-box">
+                    @if (idea.nicheScore; as ns) {
+                      <app-niche-score [score]="ns" />
+                    }
                     @if ((idea.similarProducts?.length ?? 0) > 0) {
                       <div class="table-comp-grid">
                         @for (comp of idea.similarProducts; track comp.name) {
@@ -213,6 +231,8 @@
           [layout]="layout === 'list' ? 'list' : 'grid'"
           [isBusy]="ws.isIdeaBusy(idea._id)"
           [isResearchingCompetitors]="ws.isResearchingCompetitors(idea._id)"
+          [evidenceStep]="ws.evidenceProgress()[idea._id] ?? null"
+          (findEvidenceClick)="ws.findMoreEvidence($event)"
           (bookmarkToggle)="ws.toggleBookmark($event)"
           (deleteClick)="ws.requestDelete($event)"
           (researchCompetitorsClick)="ws.researchCompetitors($event)"

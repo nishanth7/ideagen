@@ -10,6 +10,7 @@ import { getEmailStatus, setEmailPaused } from '../services/emailHealthService.j
 import { getFactoryDomain, isFactoryEnabled, projectBaseUrl, studioBaseUrl } from '../services/factoryConfig.js';
 import { getProjectFunnels } from '../services/factoryMetricsService.js';
 import { slugify, validateSlug } from '../services/factorySiteService.js';
+import { computeNicheScore, snapshotNicheScore } from '../services/nicheScoreService.js';
 import { internalTrafficLink } from './factoryPublic.js';
 
 const router = express.Router();
@@ -76,15 +77,21 @@ router.get('/overview', async (_req, res, next) => {
 router.get('/starred-ideas', async (_req, res, next) => {
   try {
     const [ideas, used] = await Promise.all([
-      Idea.find({ isBookmarked: true })
-        .select('niche proposedMicroSaaS problemSummary targetCustomer')
-        .sort({ createdAt: -1 })
-        .limit(200)
-        .lean(),
+      Idea.find({ isBookmarked: true }).sort({ createdAt: -1 }).limit(200).lean(),
       Project.distinct('ideaId', { ideaId: { $ne: null } }),
     ]);
     const usedSet = new Set(used.map(String));
-    res.json({ ideas: ideas.map((idea) => ({ ...idea, hasProject: usedSet.has(String(idea._id)) })) });
+    res.json({
+      ideas: ideas.map((idea) => ({
+        _id: idea._id,
+        niche: idea.niche,
+        proposedMicroSaaS: idea.proposedMicroSaaS,
+        problemSummary: idea.problemSummary,
+        targetCustomer: idea.targetCustomer,
+        hasProject: usedSet.has(String(idea._id)),
+        nicheScore: computeNicheScore(idea),
+      })),
+    });
   } catch (err) {
     next(err);
   }
@@ -108,7 +115,7 @@ router.post('/projects', async (req, res, next) => {
     let idea = null;
     if (body.ideaId) {
       if (!mongoose.isValidObjectId(body.ideaId)) return badRequest(res, 'Invalid idea id.');
-      idea = await Idea.findById(body.ideaId).select('proposedMicroSaaS problemSummary isBookmarked').lean();
+      idea = await Idea.findById(body.ideaId).lean();
       if (!idea) return res.status(404).json({ error: 'Idea not found.' });
       if (!idea.isBookmarked) return badRequest(res, 'Only starred ideas can become factory projects.');
     }
@@ -121,7 +128,8 @@ router.post('/projects', async (req, res, next) => {
     const type = PROJECT_TYPES.includes(body.type) ? body.type : 'standalone';
     const { page } = parsePage(body.page || { headline: idea?.proposedMicroSaaS, subheadline: idea?.problemSummary });
 
-    const project = await Project.create({ ideaId: idea?._id || null, name, slug, type, page });
+    const nicheScore = idea ? snapshotNicheScore(idea) : null;
+    const project = await Project.create({ ideaId: idea?._id || null, name, slug, type, page, nicheScore });
     res.status(201).json({ project: withUrls(project.toObject()) });
   } catch (err) {
     if (err?.code === 11000) return res.status(409).json({ error: 'That slug is already taken.' });

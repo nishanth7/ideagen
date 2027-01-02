@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import {
+  FindEvidenceResponse,
   AiProviderChoice,
   AuthLoginResponse,
   AuthStatusResponse,
@@ -190,6 +191,76 @@ export class IdeaService {
     });
   }
 
+  /** POST and read the SSE answer; rejects with the server's message when the request is refused. */
+  private async postSse(
+    path: string,
+    body: unknown,
+    signal: AbortSignal | undefined,
+    onEvent: (event: string, data: unknown) => void
+  ): Promise<void> {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
+    };
+    const token = getStoredAuthToken();
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    const response = await fetch(`${this.apiUrl}${path}`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+      signal,
+    });
+
+    if (!response.ok || !response.body) {
+      let errorMsg = `Request failed (${response.status})`;
+      try {
+        const errJson = await response.json();
+        if (errJson?.error) errorMsg = errJson.error;
+      } catch {
+        // Keep HTTP status fallback
+      }
+      throw new Error(errorMsg);
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const frames = buffer.split('\n\n');
+      buffer = frames.pop() ?? '';
+
+      for (const frame of frames) {
+        const parsed = this.parseSseFrame(frame);
+        if (parsed) onEvent(parsed.event, parsed.data);
+      }
+    }
+  }
+
+  /** Find and check more posts about a starred idea's problem; can take a few minutes. */
+  async findMoreEvidence(
+    id: string,
+    provider: AiProviderChoice,
+    onProgress: (message: string) => void
+  ): Promise<FindEvidenceResponse> {
+    let result: FindEvidenceResponse | null = null;
+    let failure = 'The connection closed before the evidence search finished.';
+    const body = { provider };
+    await this.postSse(`/ideas/${encodeURIComponent(id)}/evidence`, body, undefined, (event, data) => {
+      if (event === 'progress') onProgress((data as { message: string }).message);
+      else if (event === 'complete') result = data as FindEvidenceResponse;
+      else if (event === 'error') failure = (data as { error?: string })?.error || 'Evidence search failed.';
+    });
+    if (!result) throw new Error(failure);
+    return result;
+  }
+
   /**
    * Streams real-time scan progress via SSE and returns an abort/stop callback.
    */
@@ -205,68 +276,24 @@ export class IdeaService {
 
     const run = async () => {
       try {
-        const headers: Record<string, string> = {
-          'Content-Type': 'application/json',
-          Accept: 'text/event-stream',
-        };
-        const token = getStoredAuthToken();
-        if (token) {
-          headers['Authorization'] = `Bearer ${token}`;
-        }
-
-        const response = await fetch(`${this.apiUrl}/research/stream`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({ niche: niche.trim(), provider, searchEngine, researchDepth }),
-          signal: controller.signal,
-        });
-
-        if (!response.ok || !response.body) {
-          let errorMsg = `Request failed (${response.status})`;
-          try {
-            const errJson = await response.json();
-            if (errJson?.error) errorMsg = errJson.error;
-          } catch {
-            // Keep HTTP status fallback
-          }
-          callbacks.onError(errorMsg);
-          return;
-        }
-
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = '';
         let completedOrErrored = false;
-
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-
-          buffer += decoder.decode(value, { stream: true });
-          const frames = buffer.split('\n\n');
-          buffer = frames.pop() ?? '';
-
-          for (const frame of frames) {
-            const parsed = this.parseSseFrame(frame);
-            if (!parsed) continue;
-
-            if (parsed.event === 'progress') {
-              callbacks.onProgress(parsed.data as ScanProgressEvent);
-            } else if (parsed.event === 'tavily_results') {
-              const payload = parsed.data as { results?: TavilyResult[] };
-              if (Array.isArray(payload?.results)) {
-                callbacks.onTavilyResults?.(payload.results);
-              }
-            } else if (parsed.event === 'complete') {
-              completedOrErrored = true;
-              callbacks.onComplete(parsed.data as ResearchResponse);
-            } else if (parsed.event === 'error') {
-              completedOrErrored = true;
-              const errData = parsed.data as { error?: string };
-              callbacks.onError(errData?.error || 'Market scan failed.');
+        const body = { niche: niche.trim(), provider, searchEngine, researchDepth };
+        await this.postSse('/research/stream', body, controller.signal, (event, data) => {
+          if (event === 'progress') {
+            callbacks.onProgress(data as ScanProgressEvent);
+          } else if (event === 'tavily_results') {
+            const payload = data as { results?: TavilyResult[] };
+            if (Array.isArray(payload?.results)) {
+              callbacks.onTavilyResults?.(payload.results);
             }
+          } else if (event === 'complete') {
+            completedOrErrored = true;
+            callbacks.onComplete(data as ResearchResponse);
+          } else if (event === 'error') {
+            completedOrErrored = true;
+            callbacks.onError((data as { error?: string })?.error || 'Market scan failed.');
           }
-        }
+        });
 
         if (!completedOrErrored && !aborted) {
           callbacks.onError('Scan connection closed before completing.');

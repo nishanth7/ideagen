@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { RECOMMENDATIONS } from '../services/nicheScoreService.js';
 
 export const PROJECT_TYPES = ['standalone', 'marketplace', 'free-tool-first'];
 // draft → pending_publish (Approval requested) → live → paused | killed
@@ -16,6 +17,21 @@ const pageSchema = new mongoose.Schema(
   { _id: false }
 );
 
+// What Gate 0 said when the project was created. Never updated, so thresholds can be retuned
+// against real outcomes. See services/nicheScoreService.js.
+const nicheScoreSchema = new mongoose.Schema(
+  {
+    version: { type: Number, required: true },
+    score: { type: Number, min: 0, max: 100, default: null },
+    coverage: { type: Number, min: 0, max: 1, default: 0 },
+    recommendation: { type: String, enum: RECOMMENDATIONS, required: true },
+    // Points per criterion key; null when the criterion had no data
+    points: { type: mongoose.Schema.Types.Mixed, default: () => ({}) },
+    scoredAt: { type: Date, required: true },
+  },
+  { _id: false }
+);
+
 const projectSchema = new mongoose.Schema(
   {
     ideaId: { type: mongoose.Schema.Types.ObjectId, ref: 'Idea', default: null },
@@ -24,6 +40,7 @@ const projectSchema = new mongoose.Schema(
     type: { type: String, enum: PROJECT_TYPES, default: 'standalone' },
     status: { type: String, enum: PROJECT_STATUSES, default: 'draft' },
     page: { type: pageSchema, default: () => ({}) },
+    nicheScore: { type: nicheScoreSchema, default: null },
     // Idea pages stay noindex until a project passes the index gate (Phase 3). Never set directly.
     indexable: { type: Boolean, default: false },
     publishApprovalId: { type: mongoose.Schema.Types.ObjectId, ref: 'Approval', default: null },
