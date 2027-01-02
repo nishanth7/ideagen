@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "queries": {
+      "type": "array",
+      "items": { "type": "string" },
+      "minItems": 1,
+      "maxItems": 4,
+      "description": "Search phrases of 2 to 4 words, in the words of people who have the problem."
+    },
+    "subreddits": {
+      "type": "array",
+      "items": { "type": "string" },
+      "maxItems": 4,
+      "description": "Existing subreddits where these people talk, without r/."
+    },
+    "buyerType": {
+      "type": "string",
+      "enum": ["business", "professional", "consumer", "hobbyist"],
+      "description": "Who would pay for the product."
+    }
+  },
+  "required": ["queries", "subreddits", "buyerType"],
+  "additionalProperties": false
+}

@@ -12,7 +12,8 @@
         <option value="">{{ ideasLoading() ? 'Loading starred ideas…' : 'No linked idea' }}</option>
         @for (idea of ideas(); track idea._id) {
           <option [value]="idea._id" [disabled]="idea.hasProject">
-            {{ idea.proposedMicroSaaS || idea.niche }}{{ idea.hasProject ? ' (already has a project)' : '' }}
+            {{ nicheScoreLabel(idea.nicheScore) }} · {{ idea.proposedMicroSaaS || idea.niche
+            }}{{ idea.hasProject ? ' (already has a project)' : '' }}
           </option>
         }
       </select>
@@ -24,6 +25,9 @@
         }
       </span>
     </label>
+    @if (pickedIdea(); as idea) {
+      <app-niche-score [score]="idea.nicheScore" />
+    }
   }
 
   <label class="field">

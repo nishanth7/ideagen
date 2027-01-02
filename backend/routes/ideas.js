@@ -1,3 +1,4 @@
+import { setMaxListeners } from 'node:events';
 import { Router } from 'express';
 import mongoose from 'mongoose';
 import { Idea } from '../models/Idea.js';
@@ -16,6 +17,7 @@ import {
   getProviderCapabilities,
   researchCompetitorsWithProvider,
 } from '../services/aiProviderService.js';
+import { findMoreEvidence } from '../services/evidenceSearchService.js';
 import { gatherLiveCompetitorSignals, verifyCompetitorProducts } from '../services/competitorResearchService.js';
 import {
   combineUsage,
@@ -34,6 +36,7 @@ import {
   resetLearning,
 } from '../services/preferenceService.js';
 import { broadMarketFilter } from '../services/marketReachService.js';
+import { withNicheScore } from '../services/nicheScoreService.js';
 import { DELETE_REASONS } from '../models/FeedbackEvent.js';
 import {
   getAutoRadarHistory,
@@ -103,11 +106,48 @@ function sendSse(res, event, data) {
   res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 }
 
-/** Never send stored embeddings to clients. */
+/**
+ * Run a long task as an SSE stream: `emit` sends progress, the returned value is sent as
+ * "complete", failures as "error". The task is aborted when the client disconnects.
+ */
+async function streamSse(res, fallbackError, task) {
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+
+  const controller = new AbortController();
+  // Many searches listen to this one signal; that is not a leak.
+  setMaxListeners(0, controller.signal);
+  res.on('close', () => {
+    if (!res.writableEnded) controller.abort();
+  });
+
+  // Keep proxies from closing the stream during long AI calls.
+  const heartbeat = setInterval(() => {
+    if (!res.writableEnded && !res.destroyed) res.write(': keep-alive\n\n');
+  }, 15000);
+
+  try {
+    const payload = await task({ emit: (event, data) => sendSse(res, event, data), signal: controller.signal });
+    if (!controller.signal.aborted) sendSse(res, 'complete', payload);
+  } catch (err) {
+    if (err?.name !== 'AbortError' && !controller.signal.aborted) {
+      console.error('[PainPoint Radar Stream Error]', err?.message || err);
+      sendSse(res, 'error', { error: err?.message || fallbackError, sourceStatus: err?.sourceStatus });
+    }
+  } finally {
+    clearInterval(heartbeat);
+    if (!res.writableEnded) res.end();
+  }
+}
+
+/** Never send stored embeddings to clients. Starred ideas carry their Gate 0 score. */
 function toClientIdea(doc) {
   const obj = typeof doc?.toObject === 'function' ? doc.toObject() : { ...doc };
   delete obj.embedding;
-  return obj;
+  return withNicheScore(obj);
 }
 
 function parseScanRequest(body = {}) {
@@ -342,44 +382,10 @@ router.post('/research/stream', async (req, res) => {
     });
   }
 
-  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-cache, no-transform');
-  res.setHeader('Connection', 'keep-alive');
-  res.setHeader('X-Accel-Buffering', 'no');
-  res.flushHeaders?.();
-
-  const controller = new AbortController();
-  res.on('close', () => {
-    if (!res.writableEnded) controller.abort();
+  return streamSse(res, 'Market scan failed.', async ({ emit, signal }) => {
+    const { tavilyResults: _omit, ...completePayload } = await runResearchScan({ ...scan, signal, emit });
+    return completePayload;
   });
-
-  // Keep proxies from closing the stream during long AI calls.
-  const heartbeat = setInterval(() => {
-    if (!res.writableEnded && !res.destroyed) res.write(': keep-alive\n\n');
-  }, 15000);
-
-  try {
-    const payload = await runResearchScan({
-      ...scan,
-      signal: controller.signal,
-      emit: (event, data) => sendSse(res, event, data),
-    });
-    if (!controller.signal.aborted) {
-      const { tavilyResults: _omit, ...completePayload } = payload;
-      sendSse(res, 'complete', completePayload);
-    }
-  } catch (err) {
-    if (err?.name !== 'AbortError' && !controller.signal.aborted) {
-      console.error('[PainPoint Radar Stream Error]', err?.message || err);
-      sendSse(res, 'error', {
-        error: err?.message || 'Market scan failed.',
-        sourceStatus: err?.sourceStatus,
-      });
-    }
-  } finally {
-    clearInterval(heartbeat);
-    if (!res.writableEnded) res.end();
-  }
 });
 
 /**
@@ -501,7 +507,7 @@ router.get('/ideas', async (req, res, next) => {
     const totalPages = Math.max(1, Math.ceil(total / limitNum));
 
     return res.json({
-      ideas,
+      ideas: ideas.map(withNicheScore),
       total,
       starredTotal,
       page: pageNum,
@@ -659,6 +665,36 @@ router.post('/ideas/:id/competitors', async (req, res, next) => {
     if (err?.name === 'AbortError') return undefined;
     return next(err);
   }
+});
+
+/**
+ * POST /api/ideas/:id/evidence
+ * Searches discussion sites for more people with a starred idea's problem, saves the posts the
+ * AI confirmed and checks the idea again. Streams progress via SSE: a run can take minutes.
+ */
+router.post('/ideas/:id/evidence', async (req, res, next) => {
+  let idea;
+  try {
+    const { id } = req.params;
+    if (!mongoose.isValidObjectId(id)) return res.status(400).json({ error: 'Invalid idea ID.' });
+    idea = await Idea.findById(id);
+    if (!idea) return res.status(404).json({ error: 'Idea not found.' });
+    if (!idea.isBookmarked) return res.status(400).json({ error: 'Star the idea first to search for more evidence.' });
+  } catch (err) {
+    return next(err);
+  }
+
+  return streamSse(res, 'Evidence search failed.', async ({ emit, signal }) => {
+    const { updates, usage, ...result } = await findMoreEvidence(idea.toObject(), {
+      provider: typeof req.body?.provider === 'string' ? req.body.provider.trim() : 'auto',
+      signal,
+      onProgress: (message) => emit('progress', { message }),
+    });
+    idea.set(updates);
+    await idea.save();
+    await recordUsage({ geminiUsage: usage });
+    return { ...result, idea: toClientIdea(idea), usageSummary: await buildUsageSummary() };
+  });
 });
 
 /**

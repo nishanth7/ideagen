@@ -26,6 +26,32 @@ export interface FactoryOverview {
   confirmedThisWeek: number;
 }
 
+export type NicheRecommendation = 'pursue' | 'needs_evidence' | 'park';
+
+export interface NicheCriterion {
+  key: string;
+  label: string;
+  weight: number;
+  /** null when there was no data to judge this check */
+  points: number | null;
+  status: 'strong' | 'partial' | 'weak' | 'unknown';
+  reason: string;
+}
+
+/** Gate 0 score of a starred idea, computed by the server on every read. */
+export interface NicheScore {
+  version: number;
+  /** 0-100 over the checks that have data; null when none do */
+  score: number | null;
+  /** Share of the total weight that has data (0-1) */
+  coverage: number;
+  knownCriteria: number;
+  recommendation: NicheRecommendation;
+  reasons: string[];
+  warnings: string[];
+  criteria: NicheCriterion[];
+}
+
 export interface StarredIdea {
   _id: string;
   niche: string;
@@ -33,6 +59,7 @@ export interface StarredIdea {
   problemSummary: string;
   targetCustomer: string;
   hasProject: boolean;
+  nicheScore: NicheScore;
 }
 
 export interface StarredIdeasResponse {

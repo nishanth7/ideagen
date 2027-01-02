@@ -12,8 +12,15 @@
     </span>
   </header>
 
-  @if (verificationLabel || personalFit !== null) {
+  @if (verificationLabel || personalFit !== null || idea.nicheScore) {
     <div class="trust-row">
+      @if (idea.nicheScore; as ns) {
+        <app-status-badge
+          [status]="ns.recommendation"
+          [label]="nicheScoreLabel(ns)"
+          [title]="'Gate 0, worth a landing page? ' + ns.reasons.join('. ')"
+        />
+      }
       @if (personalFit !== null) {
         <span
           class="trust-pill fit"
@@ -85,6 +92,29 @@
 
   @if (showDetails()) {
     <div class="details-drawer">
+      @if (idea.nicheScore; as ns) {
+        <app-niche-score [score]="ns" />
+        <div>
+          <button
+            type="button"
+            class="btn btn-outline btn-block"
+            [disabled]="isBusy || !!evidenceStep"
+            (click)="findEvidenceClick.emit(idea._id)"
+          >
+            {{ evidenceStep ? 'Finding evidence…' : 'Find more evidence' }}
+          </button>
+          <p class="evidence-note" aria-live="polite">
+            @if (evidenceStep) {
+              {{ evidenceStep }} This can take a few minutes.
+            } @else if (idea.evidenceSearch) {
+              Last search {{ idea.evidenceSearch.at | date: 'MMM d, y' }}: {{ idea.evidenceSearch.added }} of
+              {{ idea.evidenceSearch.checked }} posts showed the same problem.
+            } @else {
+              Searches Reddit, Hacker News and StackExchange, and saves only posts that show the same problem.
+            }
+          </p>
+        </div>
+      }
       @if (idea.firstCustomerChannel) {
         <div class="fact">
           <span class="monetization-label">Where to find the first 10 buyers</span>

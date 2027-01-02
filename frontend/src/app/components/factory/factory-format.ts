@@ -1,9 +1,14 @@
 // Shared formatting + status mapping for the factory screens (UI_STANDARDS §9).
+import type { NicheScore } from '../../models/factory.model';
 
 export type BadgeTone = '' | 'info' | 'success' | 'warn' | 'danger';
 
 /** Single status → badge mapping used across every factory screen. */
 const STATUS_TONES: Record<string, BadgeTone> = {
+  // Gate 0 suggestions
+  pursue: 'success',
+  needs_evidence: 'warn',
+  park: '',
   // Projects
   draft: '',
   scoring: '',
@@ -93,6 +98,12 @@ export function absoluteTime(iso: string | null | undefined): string {
   if (!iso) return '';
   const date = new Date(iso);
   return Number.isFinite(date.getTime()) ? date.toLocaleString() : '';
+}
+
+/** "Needs evidence · 52/100", the short form of a Gate 0 score. */
+export function nicheScoreLabel(score: NicheScore): string {
+  const label = statusLabel(score.recommendation);
+  return score.score === null ? label : `${label} · ${score.score}/100`;
 }
 
 /** Server errors arrive as `{ error: string }`. */

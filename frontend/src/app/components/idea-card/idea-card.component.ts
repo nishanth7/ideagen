@@ -1,6 +1,9 @@
 import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, Output, signal } from '@angular/core';
 import { Idea } from '../../models/idea.model';
+import { nicheScoreLabel } from '../factory/factory-format';
+import { NicheScoreComponent } from '../factory/niche-score.component';
+import { StatusBadgeComponent } from '../factory/status-badge.component';
 
 const FREE_WORKAROUNDS =
   /^(e-?mails?|spreadsheets?|(microsoft )?excel|google (sheets|docs|forms|drive|calendar)|gmail|outlook|whatsapp|sms|text messages?|phone calls?|paper|pen and paper|notebooks?|manual( work)?)$/i;
@@ -10,7 +13,7 @@ const WORKAROUND_WORDS = /\b(spreadsheets?|excel|paper|whiteboards?|notebooks?|h
 @Component({
   selector: 'app-idea-card',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, NicheScoreComponent, StatusBadgeComponent],
   templateUrl: './idea-card.component.html',
   styleUrl: './idea-card.component.scss',
 })
@@ -18,14 +21,19 @@ export class IdeaCardComponent {
   @Input({ required: true }) idea!: Idea;
   @Input() isBusy = false;
   @Input() isResearchingCompetitors = false;
+  /** Current step of a running evidence search; null when none is running. */
+  @Input() evidenceStep: string | null = null;
   @Input() layout: 'grid' | 'list' = 'grid';
 
   @Output() bookmarkToggle = new EventEmitter<string>();
   @Output() deleteClick = new EventEmitter<string>();
   @Output() researchCompetitorsClick = new EventEmitter<string>();
+  @Output() findEvidenceClick = new EventEmitter<string>();
   /** Fired the first time details are expanded (implicit interest signal). */
   @Output() detailsOpened = new EventEmitter<string>();
   @Output() sourceClick = new EventEmitter<{ ideaId: string; url: string }>();
+
+  readonly nicheScoreLabel = nicheScoreLabel;
 
   private detailsOpenReported = false;
 

@@ -3,6 +3,8 @@ import {
   embedTextsWithGemini,
   extractMicroSaaSIdeas,
   isGeminiConfigured,
+  matchEvidenceWithGemini,
+  planEvidenceSearchWithGemini,
   researchCompetitorsWithGemini,
   suggestNicheWithGemini,
   verifyIdeasWithGemini,
@@ -10,6 +12,8 @@ import {
 import {
   distillOneLinerIdeasWithAntigravityCli,
   extractIdeasWithAntigravityCli,
+  matchEvidenceWithAntigravityCli,
+  planEvidenceSearchWithAntigravityCli,
   researchCompetitorsWithAntigravityCli,
   resolveAgyBinary,
   suggestNicheWithAntigravityCli,
@@ -116,6 +120,16 @@ export async function researchCompetitorsWithProvider(options = {}) {
  */
 export async function verifyIdeasWithProvider(options = {}) {
   return runWithProviderFallback(options, verifyIdeasWithGemini, verifyIdeasWithAntigravityCli);
+}
+
+/** Plan the search for more posts about one idea's problem. */
+export async function planEvidenceSearchWithProvider(options = {}) {
+  return runWithProviderFallback(options, planEvidenceSearchWithGemini, planEvidenceSearchWithAntigravityCli);
+}
+
+/** Check which found posts show the same problem as the idea. */
+export async function matchEvidenceWithProvider(options = {}) {
+  return runWithProviderFallback(options, matchEvidenceWithGemini, matchEvidenceWithAntigravityCli);
 }
 
 /**

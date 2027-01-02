@@ -186,6 +186,11 @@ const ideaSchema = new mongoose.Schema({
     type: [String],
     default: [],
   },
+  // Last "find more evidence" run; null when never run
+  evidenceSearch: {
+    type: new mongoose.Schema({ at: Date, checked: Number, added: Number }, { _id: false }),
+    default: null,
+  },
   verification: {
     type: verificationSchema,
     default: () => ({ status: 'unchecked' }),

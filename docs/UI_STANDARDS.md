@@ -105,10 +105,10 @@ These are the building blocks for the factory screens (`docs/FACTORY_PLAN.md`). 
 
 | Status                           | Badge              |
 | -------------------------------- | ------------------ |
-| `draft`, `scoring`, `parked`     | `.badge` (neutral) |
-| `in_review`, `awaiting_approval` | `.badge.warn`      |
+| `draft`, `scoring`, `park`, `parked` | `.badge` (neutral) |
+| `in_review`, `awaiting_approval`, `needs_evidence` | `.badge.warn` |
 | `live` (noindex), `validating`   | `.badge.info`      |
-| `build`, `graduated`, `winner`   | `.badge.success`   |
+| `pursue`, `build`, `graduated`, `winner` | `.badge.success` |
 | `killed`, `sunset`, `failed`     | `.badge.danger`    |
 
 **Approval card** (Approval inbox). It shows:

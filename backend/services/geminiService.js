@@ -10,7 +10,14 @@ import {
   normalizeSimilarProducts,
   normalizeVerificationVerdicts,
 } from './ideaNormalizer.js';
+import {
+  buildEvidenceMatchPrompt,
+  buildEvidenceQueriesPrompt,
+  normalizeEvidenceMatches,
+  normalizeEvidenceQueries,
+} from './evidenceMatchService.js';
 import { AUDIENCE_REACH } from './marketReachService.js';
+import { BUYER_TYPES } from './sellabilityService.js';
 import { createAbortError, createTimeoutError, withRetry, withTimeoutSignal } from './webFetchUtils.js';
 
 const SCORE = (description) => ({
@@ -230,6 +237,46 @@ const VERIFICATION_SCHEMA = {
   },
 };
 
+const EVIDENCE_QUERIES_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    queries: {
+      type: Type.ARRAY,
+      minItems: 1,
+      maxItems: 4,
+      items: { type: Type.STRING },
+      description: 'Search phrases of 2 to 4 words, in the words of people who have the problem.',
+    },
+    subreddits: {
+      type: Type.ARRAY,
+      maxItems: 4,
+      items: { type: Type.STRING },
+      description: 'Existing subreddits where these people talk, without r/.',
+    },
+    buyerType: { type: Type.STRING, enum: BUYER_TYPES, description: 'Who would pay for the product.' },
+  },
+  required: ['queries', 'subreddits', 'buyerType'],
+};
+
+const EVIDENCE_MATCHES_SCHEMA = {
+  type: Type.ARRAY,
+  items: {
+    type: Type.OBJECT,
+    properties: {
+      index: { type: Type.INTEGER, description: 'Number of the post, as given in the prompt.' },
+      why: { type: Type.STRING, description: 'One short sentence: what the writer struggles with.' },
+      sameProblem: { type: Type.BOOLEAN, description: "True if the writer has the customer's core problem." },
+      quote: { type: Type.STRING, description: 'Sentence copied word for word from the post, or empty.' },
+      spending: {
+        type: Type.STRING,
+        description: 'Words copied from the post about money, hired help or paid hours spent, or empty.',
+      },
+    },
+    required: ['index', 'why', 'sameProblem', 'quote', 'spending'],
+    propertyOrdering: ['index', 'why', 'sameProblem', 'quote', 'spending'],
+  },
+};
+
 const EMBEDDING_DIMENSIONS = 256;
 
 export function isGeminiConfigured() {
@@ -286,11 +333,18 @@ function addUsage(a, b) {
  * and safe JSON parsing (malformed/truncated JSON is retried once too).
  * @returns {Promise<{ parsed: any, usage: object }>}
  */
-export async function callGeminiJson({ prompt, schema, temperature = 0.4, signal, label = 'Gemini' }) {
+export async function callGeminiJson({
+  prompt,
+  schema,
+  temperature = 0.4,
+  signal,
+  label = 'Gemini',
+  timeoutMs = getTimeoutMs(),
+  retries = getRetries(),
+}) {
   if (signal?.aborted) throw createAbortError();
   const ai = getClient();
   const model = getModel();
-  const timeoutMs = getTimeoutMs();
   let usage = null;
 
   return withRetry(
@@ -333,7 +387,7 @@ export async function callGeminiJson({ prompt, schema, temperature = 0.4, signal
       }
     },
     {
-      retries: getRetries(),
+      retries,
       baseDelayMs: 1500,
       signal,
       shouldRetry: (err) =>
@@ -481,6 +535,35 @@ export async function verifyIdeasWithGemini({ ideas = [], sourceSnippets = [], s
     label: 'Evidence verification',
   });
   return { verdicts: normalizeVerificationVerdicts(parsed, ideas.length), usage };
+}
+
+/** Search phrases and subreddits for finding more posts about an idea's problem. */
+export async function planEvidenceSearchWithGemini({ idea, signal } = {}) {
+  const { parsed, usage } = await callGeminiJson({
+    prompt: buildEvidenceQueriesPrompt({ idea }),
+    schema: EVIDENCE_QUERIES_SCHEMA,
+    temperature: 0.3,
+    signal,
+    label: 'Evidence search plan',
+    // Short prompt and someone is waiting: fail over quickly when Gemini hangs.
+    timeoutMs: 20_000,
+    retries: 1,
+  });
+  return { ...normalizeEvidenceQueries(parsed), usage };
+}
+
+/** Which of the found posts show the same problem as the idea. */
+export async function matchEvidenceWithGemini({ idea, candidates = [], signal } = {}) {
+  const { parsed, usage } = await callGeminiJson({
+    prompt: buildEvidenceMatchPrompt({ idea, candidates }),
+    schema: EVIDENCE_MATCHES_SCHEMA,
+    temperature: 0,
+    signal,
+    label: 'Evidence matching',
+    timeoutMs: 45_000,
+    retries: 1,
+  });
+  return { matches: normalizeEvidenceMatches(parsed, candidates), usage };
 }
 
 /**

@@ -905,6 +905,75 @@ export async function searchPainPointsFree(niche, options = {}) {
   };
 }
 
+/** Run async tasks with at most `limit` at once; results as in Promise.allSettled. */
+async function settleLimited(tasks, limit) {
+  const results = new Array(tasks.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < tasks.length) {
+      const i = next++;
+      [results[i]] = await Promise.allSettled([tasks[i]()]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker));
+  return results;
+}
+
+/**
+ * Search discussion sites only (Reddit, Hacker News, StackExchange) with ready-made phrases.
+ * Used to find more people with one known problem, so product reviews and issue trackers are left out.
+ * @param {string[]} queries
+ * @param {{ subreddits?: string[], signal?: AbortSignal }} [options]
+ * @returns {Promise<{ posts: Array, sourceStatus: Array }>}
+ */
+export async function searchDiscussions(queries, { subreddits = [], signal } = {}) {
+  const afterEpoch = recencyCutoffEpochSeconds();
+  const inSubreddit = async (subreddit, query) => {
+    const items = [];
+    const found = await searchRedditPosts({ query, subreddit, size: 10, afterEpoch, signal });
+    for (const post of found) {
+      pushRedditPost(items, post, `r/${subreddit}: ${query}`, { niche: query, community: true, bonusScore: 4 });
+    }
+    return items;
+  };
+
+  const sources = [
+    {
+      source: redditSourceLabel(),
+      // The free Reddit mirror times out under load, and one timeout makes us skip it for a while.
+      limit: 2,
+      tasks: [
+        ...subreddits.flatMap((sub) => queries.slice(0, 2).map((q) => () => inSubreddit(sub, q))),
+        ...queries.map((q) => () => searchReddit(q, [], signal, false, q)),
+      ],
+    },
+    { source: 'Hacker News', limit: 4, tasks: queries.map((q) => () => searchHackerNews(q, signal, true, q)) },
+    // One phrase only: StackExchange allows few requests per day without a key.
+    {
+      source: 'StackExchange',
+      limit: 1,
+      tasks: queries.slice(0, 1).map((q) => () => searchStackExchangeNetwork(q, signal, true, q)),
+    },
+  ];
+  const posts = new Map();
+  const sourceStatus = await Promise.all(
+    sources.map(async ({ source, limit, tasks }) => {
+      const settled = await settleLimited(tasks, limit);
+      const items = settled.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
+      for (const item of items) if (!posts.has(item.url)) posts.set(item.url, item);
+      const failed = settled.filter((r) => r.status === 'rejected').length;
+      return { source, ok: failed < tasks.length, count: items.length, failed, total: tasks.length };
+    })
+  );
+  if (signal?.aborted) throw createAbortError();
+  if (sourceStatus.every((s) => !s.ok)) {
+    const error = new Error('Reddit, Hacker News and StackExchange could not be reached. Try again in a few minutes.');
+    error.statusCode = 502;
+    throw error;
+  }
+  return { posts: [...posts.values()], sourceStatus };
+}
+
 /**
  * Fetch real practitioner pain-point threads directly from an industry vertical's subreddits.
  * Grounding dynamic niche discovery in real subreddit threads prevents hallucinated/repetitive niches.

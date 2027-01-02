@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "matches": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "index": { "type": "integer", "description": "Number of the post, as given in the prompt." },
+          "why": { "type": "string", "description": "One short sentence: what the writer struggles with." },
+          "sameProblem": { "type": "boolean", "description": "True if the writer has the customer's core problem." },
+          "quote": { "type": "string", "description": "Sentence copied word for word from the post, or empty." },
+          "spending": {
+            "type": "string",
+            "description": "Words copied from the post about money, hired help or paid hours spent, or empty."
+          }
+        },
+        "required": ["index", "why", "sameProblem", "quote", "spending"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["matches"],
+  "additionalProperties": false
+}
